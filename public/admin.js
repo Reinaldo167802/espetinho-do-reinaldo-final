@@ -1,6 +1,17 @@
 let pass='';let editingId=null;let editingSaleOptions=[];let xmlReturnLine=null;let xmlPackContext=null;let xmlProductHistoryStep=false;let returningToXml=false;
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const toNumber=v=>{if(v===undefined||v===null||String(v).trim()==='')return 0;const s=String(v).trim().replace(/\s/g,'').replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.');const n=Number(s);return Number.isFinite(n)?n:NaN};
+const moneyCost=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:4});
+const toNumber=v=>{
+ if(v===undefined||v===null||String(v).trim()==='')return 0;
+ let s=String(v).trim().replace(/\s/g,'');
+ const comma=s.lastIndexOf(','),dot=s.lastIndexOf('.');
+ if(comma>=0&&dot>=0){
+  if(comma>dot)s=s.replace(/\./g,'').replace(',','.');
+  else s=s.replace(/,/g,'');
+ }else if(comma>=0)s=s.replace(',','.');
+ const n=Number(s);
+ return Number.isFinite(n)?n:NaN;
+};
 const $=id=>document.getElementById(id);
 const api=async(url,opt={})=>{opt.headers={...(opt.headers||{}),'x-admin-password':pass,'Content-Type':'application/json'};const r=await fetch(url,opt);const raw=await r.text();let d;try{d=JSON.parse(raw)}catch(_){throw Error('O servidor respondeu uma página HTML em vez de JSON. Confira a implantação do sistema.')}if(!r.ok)throw Error(d.error||d.message||'Erro');return d};
 function login(){const pw=$('pw');pass=pw.value.trim();if(!pass){alert('Digite a senha administrativa.');return}api('/api/admin/orders').then(()=>{$('login').style.display='none';$('app').style.display='block';loadAll()}).catch(err=>alert('Erro ao entrar: '+err.message));}
@@ -61,7 +72,7 @@ function filterProductList(){
  $('productsListTable').innerHTML=rows.map(p=>`<tr>
  <td>${p.image?`<img class="admin-product-thumb" src="${escAttr(p.image)}" alt="${escAttr(p.name)}" loading="lazy" onerror="this.style.display='none'">`:'<span class="admin-product-no-photo">—</span>'}</td>
  <td><b>${esc(p.internal_code||'-')}</b></td><td>${esc(p.name||'')}</td><td>${esc(p.category||'')}</td>
- <td>${money(p.cost_price)}</td><td>${money(p.price)}</td>
+ <td>${moneyCost(p.cost_price)}</td><td>${money(p.price)}</td>
  <td class="${Number(p.stock)<=Number(p.min_stock)&&Number(p.min_stock)>0?'low':''}">${esc(p.stock)} ${esc(p.unit||'un')}</td>
  <td>${p.active?'Ativo':'Inativo'}</td><td class="product-actions" colspan="2"><div class="product-action-buttons"><button type="button" onclick="editProduct(${Number(p.id)})">Editar</button>${p.active?`<button type="button" onclick="del(${Number(p.id)})">Inativar</button>`:'<span>—</span>'}</div></td>
  </tr>`).join('')||'<tr><td colspan="10">Nenhum produto encontrado.</td></tr>';
