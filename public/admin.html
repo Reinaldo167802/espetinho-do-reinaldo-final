@@ -1079,4 +1079,11 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 <p id="sandwichCapacitySummary" class="muted" role="status">Carregando situação atual...</p>
 <hr style="margin:22px 0;border:0;border-top:1px solid #ddd">
 <div class="hint">Defina aqui o valor que será cobrado automaticamente quando o cliente escolher <b>Entrega</b>.</div><div class="row"><label>Taxa de entrega (R$)<input id="deliverySetting" type="number" step="0.01" min="0" placeholder="0,00"></label></div><button class="primary" style="margin-top:8px" onclick="saveSettings()">SALVAR TAXA DE ENTREGA</button><p id="settingsMsg" class="muted"></p></section>
-</div></div><script src="/admin.js?v=20261124-historico-compactacao-real-v2"></script></body></html>
+</div></div><!-- Biblioteca Excel (SheetJS): CDN principal com alternativa automática -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+if (!window.XLSX) {
+  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\\/script>');
+}
+</script>
+<script src="/admin.js?v=20261124-historico-compactacao-real-v2"></script></body></html>
