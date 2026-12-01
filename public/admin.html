@@ -1264,7 +1264,28 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 @media(max-width:520px){.new-command-dialog{padding:22px 18px 18px;border-radius:18px}.new-command-actions{grid-template-columns:1fr}.new-command-actions button{min-height:52px}}
 </style>
 
-</head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel"><h2>Entrar</h2><input id="pw" type="password" placeholder="Senha administrativa" style="padding:12px;width:100%"><button class="primary" style="margin-top:10px" onclick="login()">ENTRAR</button></div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
+
+<style id="login-logo-only-styles">
+/* Identidade visual exclusiva da tela de acesso. Não altera o painel após o login. */
+#login.login-screen{width:min(440px,calc(100% - 24px));box-sizing:border-box;margin:clamp(12px,3.5vh,38px) auto 28px!important;padding:0 12px 18px!important;display:flex;flex-direction:column;align-items:center;gap:0;background:transparent!important;border:0!important;box-shadow:none!important}
+#login .login-logo{display:block;width:min(310px,76vw);height:auto;aspect-ratio:1/1;object-fit:contain;margin:0 auto -12px;filter:drop-shadow(0 8px 20px rgba(255,105,0,.22))}
+#login .login-card{width:100%;box-sizing:border-box;padding:24px;border:1px solid #e8a51a;border-radius:21px;background:linear-gradient(145deg,rgba(5,15,29,.97),rgba(10,29,54,.97));box-shadow:0 14px 38px rgba(0,0,0,.38),0 0 18px rgba(255,135,0,.12)}
+#login .login-card h2{margin:0 0 16px;color:#fff;font-size:clamp(24px,4vw,30px);font-weight:800;letter-spacing:.01em}
+#login .login-card input#pw{display:block;width:100%!important;min-height:48px;box-sizing:border-box;border:1px solid #dce4ef;border-radius:11px;background:#f8fafc;color:#111827;font-size:16px;padding:12px 14px!important;outline:none}
+#login .login-card input#pw:focus{border-color:#f0b323;box-shadow:0 0 0 3px rgba(240,179,35,.2)}
+#login .login-card button.primary{display:block;width:100%;min-height:50px;margin-top:13px!important;border:1px solid #ef2828;border-radius:11px;background:linear-gradient(180deg,#ff3434,#d90000);color:#fff;font-size:15px;font-weight:850;letter-spacing:.04em;cursor:pointer;box-shadow:0 5px 14px rgba(180,0,0,.22)}
+#login .login-card button.primary:hover{filter:brightness(1.06)}
+@media(max-width:560px){#login.login-screen{margin:12px auto 20px!important;padding:0 8px 14px!important}#login .login-logo{width:min(260px,72vw);margin-bottom:-8px}#login .login-card{padding:19px;border-radius:17px}}
+</style>
+
+</head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
+<img class="login-logo" src="/logo-espetinho-reinaldo.png" alt="Logomarca oficial do Espetinho do Reinaldo">
+<div class="login-card">
+<h2>Entrar</h2>
+<input id="pw" type="password" placeholder="Senha administrativa" autocomplete="current-password" style="padding:12px;width:100%">
+<button class="primary" style="margin-top:10px" onclick="login()">ENTRAR</button>
+</div>
+</div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
 <section id="orders" class="panel"><h2>Pedidos</h2><div id="ordersList"></div></section>
 <section id="products" class="panel" style="display:none"><h2>Produtos</h2>
 <div class="toolbar product-create-toolbar">
