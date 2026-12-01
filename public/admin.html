@@ -930,6 +930,83 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 }
 </style>
 
+
+<style id="commands-two-screen-workspace-v1">
+/* Atualização isolada: somente a tela interna de lançamento da comanda. */
+#commandDetailView{max-width:1600px!important;width:100%!important;margin:0 auto!important;padding:8px!important;color:#f4f7fb!important;box-sizing:border-box}
+#commandDetailView .command-workspace-top{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,2fr);gap:14px;align-items:center;margin:0 0 14px;padding:8px 4px 14px;border-bottom:1px solid #29384b}
+#commandDetailView .command-workspace-title{display:flex;align-items:center;gap:12px;min-width:0}
+#commandDetailView .command-workspace-icon{font-size:2.2rem;color:#f5b900}
+#commandDetailView .command-workspace-title small{display:block;color:#aab8ca;font-size:.68rem;font-weight:800;letter-spacing:.09em}
+#commandDetailView .command-workspace-title h2{margin:3px 0 0!important;color:#f7f9fc!important;font-size:clamp(1.25rem,2vw,2rem)!important}
+#commandDetailView .command-workspace-title h2 strong{color:#ffc400}
+#commandDetailView .command-workspace-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#commandDetailView .command-info-card{min-width:0;padding:10px 12px;border:1px solid #34445a;border-radius:11px;background:#151f2d}
+#commandDetailView .command-info-card span{display:block;color:#9eacc0;font-size:.65rem;font-weight:800;letter-spacing:.05em}
+#commandDetailView .command-info-card b{display:block;margin-top:3px;color:#f6f8fc;font-size:.9rem;overflow-wrap:anywhere}
+#commandDetailView .command-info-status{background:#0c2c20;border-color:#176c43}
+#commandDetailView .command-info-status b{color:#2fe078}
+#commandDetailView .command-workspace-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,350px);gap:14px;align-items:stretch}
+#commandDetailView .command-workspace-main{display:flex;flex-direction:column;gap:12px;min-width:0}
+#commandDetailView .command-add-panel,#commandDetailView .command-items-panel,#commandDetailView .command-summary-panel,#commandDetailView .command-payment-hint{margin:0!important;padding:14px!important;border:1px solid #2d3c50!important;border-radius:13px!important;background:linear-gradient(145deg,#141e2b,#101722)!important;color:#f4f7fb!important;min-width:0}
+#commandDetailView .command-add-panel h3,#commandDetailView .command-items-panel h3,#commandDetailView .command-summary-panel h3,#commandDetailView .command-payment-hint h3{margin:0 0 13px!important;color:#f4f7fb!important;font-size:1.05rem!important}
+#commandDetailView .command-add-panel h3 span,#commandDetailView .command-items-panel h3 span{color:#ffc400;margin-right:6px}
+#commandDetailView .command-items-panel h3 small{color:#9eacc0;font-size:.8rem}
+#commandDetailView .command-add-product-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 170px;gap:10px;align-items:end;margin:0!important;width:100%;box-sizing:border-box}
+#commandDetailView .command-search-wrap{min-width:0;margin:0!important}
+#commandDetailView .command-product-search{width:100%;min-height:52px;box-sizing:border-box;padding:12px 15px!important;border:2px solid #e9a900!important;border-radius:10px!important;background:#0e1723!important;color:#fff!important;font-size:1rem!important}
+#commandDetailView .command-product-search::placeholder{color:#aab8ca}
+#commandDetailView .command-product-search:focus{outline:2px solid #ffc400!important;box-shadow:0 0 0 3px #ffc40024!important}
+#commandDetailView .command-qty-label{display:flex!important;flex-direction:column;gap:6px;width:auto!important;max-width:none!important;color:#b8c5d5!important;font-size:.75rem!important;font-weight:800!important}
+#commandDetailView .command-qty-stepper{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;align-items:center;min-height:52px;border:1px solid #40516a;border-radius:10px;background:#1c2939;overflow:hidden}
+#commandDetailView .command-qty-stepper button{height:50px;border:0;border-radius:0;background:#34445a;color:#fff;font-size:1.3rem;font-weight:900;cursor:pointer}
+#commandDetailView .command-qty-stepper button:last-child{background:#f5b900;color:#18202b}
+#commandDetailView .command-qty-stepper input{width:100%;min-width:0;height:50px;padding:4px;border:0!important;border-radius:0!important;background:transparent!important;color:#fff!important;text-align:center;font-size:1.05rem!important;font-weight:800}
+#commandDetailView .command-launch-product{min-height:52px!important;margin:0!important;padding:10px 12px!important;border:1px solid #20d35b!important;border-radius:10px!important;background:linear-gradient(180deg,#12c94b,#078d32)!important;color:#fff!important;font-size:.92rem!important;font-weight:900!important;white-space:nowrap;cursor:pointer}
+#commandDetailView .command-product-controls{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important;margin-top:9px!important}
+#commandDetailView .command-product-controls select{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid #3c4d63;border-radius:8px;background:#1b2838;color:#eaf0f8}
+#commandDetailView .command-prep-notes label{display:block;margin-bottom:5px;color:#d7e0eb;font-weight:700}
+#commandDetailView .command-prep-notes textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid #3c4d63;border-radius:8px;background:#101a27;color:#fff}
+#commandDetailView .command-items-table{width:100%;overflow:hidden;border:1px solid #2b3b50;border-radius:10px}
+#commandDetailView .command-items-header,#commandDetailView .command-items-row{display:grid;grid-template-columns:36px minmax(150px,1fr) 65px 105px 105px 60px;gap:9px;align-items:center;padding:11px 12px}
+#commandDetailView .command-items-header{background:#26364b;color:#dce6f2;font-size:.76rem;font-weight:900}
+#commandDetailView .command-items-row{min-height:62px;border-top:1px solid #29384b;background:#111b28;color:#f2f5f9;font-size:.84rem}
+#commandDetailView .command-item-index{color:#aab8ca;font-weight:800}
+#commandDetailView .command-item-name{min-width:0;font-weight:700;overflow-wrap:anywhere}
+#commandDetailView .command-item-name small{display:block;margin-top:4px;color:#ffd27a;font-size:.7rem}
+#commandDetailView .command-item-qty{text-align:center;font-weight:800}
+#commandDetailView .command-item-unit{white-space:nowrap}
+#commandDetailView .command-item-total{color:#ffc400;white-space:nowrap}
+#commandDetailView .command-item-actions{text-align:center}
+#commandDetailView .command-item-delete{width:40px;height:40px;border:0;border-radius:8px;background:#c62828;color:#fff;font-size:1.05rem;cursor:pointer}
+#commandDetailView .command-items-empty{background:#111b28!important;color:#aab8ca!important}
+#commandDetailView .command-workspace-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+#commandDetailView .command-summary-panel{padding:0!important;overflow:hidden}
+#commandDetailView .command-summary-panel h3,#commandDetailView .command-payment-hint h3{padding:14px 15px;margin:0!important;border-bottom:1px solid #2d3c50}
+#commandDetailView .command-summary-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 15px;border-bottom:1px solid #29384b;color:#d9e2ed;font-size:.88rem}
+#commandDetailView .command-summary-line b{color:#f7f9fc;white-space:nowrap}
+#commandDetailView .command-summary-delivery{border-bottom:1px solid #29384b}
+#commandDetailView .command-summary-delivery .command-summary-line{border:0}
+#commandDetailView .command-delivery-edit{display:flex;gap:7px;padding:0 15px 13px}
+#commandDetailView .command-delivery-edit input{width:110px;max-width:55%;padding:8px 9px;border:1px solid #40516a;border-radius:8px;background:#0e1723;color:#fff}
+#commandDetailView .command-delivery-edit button{padding:8px 10px;border:1px solid #536780;border-radius:8px;background:#26364b;color:#fff;font-size:.72rem;font-weight:800;cursor:pointer}
+#commandDetailView .command-summary-total{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 15px;background:linear-gradient(110deg,#3a2b0b,#211d13);border-top:1px solid #8a6414}
+#commandDetailView .command-summary-total span{font-size:.92rem;font-weight:900;color:#fff}
+#commandDetailView .command-summary-total strong{font-size:1.55rem;color:#ffc400;white-space:nowrap}
+#commandDetailView .command-payment-hint p{padding:0 14px;color:#aab8ca;font-size:.82rem;line-height:1.45}
+#commandDetailView .command-payment-hint button{width:calc(100% - 28px);margin:0 14px 14px;padding:11px;border:1px solid #0bba4a;border-radius:9px;background:#087d35;color:#fff;font-weight:900;cursor:pointer}
+#commandDetailView .command-detail-actions.command-action-row{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin:14px 0 0!important}
+#commandDetailView .command-detail-actions.command-action-row>button{min-width:0!important;min-height:64px!important;padding:10px!important;border:1px solid transparent!important;border-radius:11px!important;color:#fff!important;font-size:clamp(.72rem,.9vw,.9rem)!important;font-weight:900!important;line-height:1.2!important;white-space:normal!important;cursor:pointer}
+#commandDetailView .command-action-back{background:linear-gradient(#47566b,#29384d)!important;border-color:#61738b!important}
+#commandDetailView .command-action-pdf{background:linear-gradient(#0877dc,#064da7)!important;border-color:#1685ef!important}
+#commandDetailView .command-action-print{background:linear-gradient(#792de0,#4a159b)!important;border-color:#8e4cf0!important}
+#commandDetailView .command-action-finalize{background:linear-gradient(#10bf43,#07852c)!important;border-color:#24df5a!important}
+#commandDetailView #commandPaymentBox{margin-top:12px!important;background:#172333!important;border:1px solid #40516a!important;color:#fff!important}
+@media(max-width:1050px){#commandDetailView .command-workspace-top{grid-template-columns:1fr}#commandDetailView .command-workspace-layout{grid-template-columns:minmax(0,1fr) 290px}#commandDetailView .command-add-product-row{grid-template-columns:minmax(0,1fr) 125px}#commandDetailView .command-launch-product{grid-column:1/-1}}
+@media(max-width:760px){#commandDetailView{padding:4px!important}#commandDetailView .command-workspace-info{grid-template-columns:1fr 1fr}#commandDetailView .command-info-status{grid-column:1/-1}#commandDetailView .command-workspace-layout{grid-template-columns:1fr}#commandDetailView .command-workspace-side{grid-row:1}#commandDetailView .command-items-header{display:none}#commandDetailView .command-items-row{grid-template-columns:26px minmax(0,1fr) 52px 82px 82px 42px;gap:5px;padding:9px 7px;font-size:.72rem}#commandDetailView .command-detail-actions.command-action-row{grid-template-columns:1fr 1fr!important}#commandDetailView .command-detail-actions.command-action-row>button{min-height:54px!important}}
+@media(max-width:460px){#commandDetailView .command-add-product-row{grid-template-columns:minmax(0,1fr) 100px}#commandDetailView .command-launch-product{grid-column:1/-1}#commandDetailView .command-items-row{grid-template-columns:22px minmax(0,1fr) 42px 70px 70px 36px;gap:3px;padding:8px 5px;font-size:.66rem}#commandDetailView .command-item-delete{width:34px;height:36px}#commandDetailView .command-summary-total strong{font-size:1.25rem}}
+</style>
+
 </head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel"><h2>Entrar</h2><input id="pw" type="password" placeholder="Senha administrativa" style="padding:12px;width:100%"><button class="primary" style="margin-top:10px" onclick="login()">ENTRAR</button></div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
 <section id="orders" class="panel"><h2>Pedidos</h2><div id="ordersList"></div></section>
 <section id="products" class="panel" style="display:none"><h2>Produtos</h2>
@@ -1086,4 +1163,4 @@ if (!window.XLSX) {
   document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\\/script>');
 }
 </script>
-<script src="/admin.js?v=20261124-historico-compactacao-real-v2"></script></body></html>
+<script src="/admin.js?v=20261201-comandas-duas-telas-v1"></script></body></html>
