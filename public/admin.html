@@ -1085,6 +1085,163 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 }
 </style>
 
+
+<style id="commands-board-premium-visual-v1">
+/* Modernização EXCLUSIVA do painel inicial da aba Comandas.
+   Não altera o detalhe/lançamento da comanda nem outras áreas do admin. */
+#commandsBoardView{color:#f4f7ff!important}
+#commandsBoardView>h2{
+ display:flex!important;align-items:center!important;gap:13px!important;
+ margin:0 0 22px!important;padding:4px 0 14px!important;
+ border-bottom:1px solid rgba(129,158,198,.24)!important;
+ color:#f8fafc!important;font-size:clamp(1.55rem,2.2vw,2rem)!important;
+ font-weight:850!important;letter-spacing:-.025em!important
+}
+#commandsBoardView>h2:before{
+ content:"▤";display:inline-flex;align-items:center;justify-content:center;
+ width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#ffc928,#e99b00);
+ color:#172033;font-size:27px;box-shadow:0 5px 18px rgba(244,180,0,.22)
+}
+#commandsBoardView>.command-section-title{
+ display:flex!important;align-items:center!important;gap:11px!important;
+ margin:20px 0 12px!important;padding:0 0 10px!important;
+ border-bottom:1px solid rgba(137,164,204,.28)!important;
+ color:#f5f7fb!important;font-size:1.12rem!important;font-weight:800!important;
+ letter-spacing:-.01em!important
+}
+#commandsBoardView>.command-section-title:before{
+ content:"";display:block;width:7px;height:23px;border-radius:8px;
+ background:linear-gradient(180deg,#ffd34e,#eaa000);box-shadow:0 0 12px rgba(244,180,0,.24)
+}
+#commandsOpenList.command-grid{
+ display:grid!important;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))!important;
+ gap:13px!important;align-items:stretch!important;margin:12px 0 20px!important
+}
+#commandsOpenList>.command-card{
+ box-sizing:border-box!important;min-width:0!important;min-height:205px!important;
+ padding:15px 14px 13px!important;gap:9px!important;
+ border:1px solid rgba(111,143,190,.55)!important;border-top:4px solid #f2b91c!important;
+ border-radius:16px!important;
+ background:linear-gradient(150deg,rgba(30,47,73,.98),rgba(10,20,38,.98))!important;
+ color:#f5f7fc!important;box-shadow:0 8px 22px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.055)!important;
+ transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease!important
+}
+#commandsOpenList>.command-card.open:hover{
+ transform:translateY(-2px)!important;border-color:rgba(255,197,47,.9)!important;
+ box-shadow:0 12px 26px rgba(0,0,0,.3),0 0 0 1px rgba(255,197,47,.12)!important
+}
+#commandsOpenList .command-meta{gap:8px!important;margin:0!important}
+#commandsOpenList .command-status{
+ align-self:flex-start!important;display:inline-flex!important;align-items:center!important;
+ padding:5px 9px!important;border-radius:999px!important;
+ background:rgba(16,185,102,.17)!important;border:1px solid rgba(44,211,130,.25)!important;
+ color:#72efaa!important;font-size:.66rem!important;font-weight:850!important;letter-spacing:.035em!important
+}
+#commandsOpenList .command-card h3{
+ color:#f7f9ff!important;font-size:1rem!important;line-height:1.25!important;font-weight:800!important
+}
+#commandsOpenList .command-total{
+ color:#ffc83d!important;font-size:1.28rem!important;font-weight:900!important;letter-spacing:-.02em!important
+}
+#commandsOpenList .command-time{
+ display:block!important;color:#b7c4d9!important;font-size:.76rem!important;line-height:1.25!important
+}
+#commandsOpenList .command-card .command-open-btn{
+ min-height:42px!important;margin-top:auto!important;padding:10px 12px!important;
+ border:1px solid rgba(76,160,255,.45)!important;border-radius:10px!important;
+ background:linear-gradient(180deg,#1678e8,#0752b8)!important;color:#fff!important;
+ font-size:.88rem!important;font-weight:850!important;letter-spacing:.02em!important;
+ box-shadow:0 4px 12px rgba(0,83,190,.22)!important
+}
+#commandsOpenList .command-card .command-open-btn:hover{filter:brightness(1.1)!important}
+#commandsOpenList>.command-new{
+ min-height:205px!important;justify-content:center!important;gap:10px!important;
+ border:2px dashed #eab21d!important;border-radius:16px!important;
+ background:linear-gradient(150deg,rgba(89,65,12,.55),rgba(24,31,47,.98))!important;
+ color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 22px rgba(0,0,0,.18)!important
+}
+#commandsOpenList>.command-new:before{
+ content:"＋";display:flex;align-items:center;justify-content:center;
+ width:56px;height:56px;border-radius:50%;border:3px solid #ffc629;
+ color:#ffc629;font-size:42px;font-weight:500;line-height:1;
+ box-shadow:0 0 20px rgba(255,198,41,.13)
+}
+#commandsOpenList>.command-new strong{font-size:0!important;line-height:1.15!important;color:#fff!important}
+#commandsOpenList>.command-new strong:after{content:"NOVA COMANDA";font-size:1.05rem!important}
+#commandsOpenList>.command-new span{font-size:.82rem!important;color:#c9d4e6!important}
+#commandsOpenList>.command-new:hover{background:linear-gradient(150deg,rgba(111,79,13,.68),rgba(24,31,47,.98))!important;transform:translateY(-2px)!important}
+#commandsClosedList.command-grid{
+ display:flex!important;flex-direction:column!important;gap:8px!important;
+ align-items:stretch!important;margin:12px 0 8px!important
+}
+#commandsClosedList .final-command-row{
+ grid-template-columns:minmax(90px,.65fr) minmax(120px,1.1fr) minmax(155px,1.5fr) minmax(95px,.7fr) auto!important;
+ align-items:center!important;gap:12px!important;min-height:56px!important;
+ padding:9px 13px!important;border:1px solid rgba(104,137,181,.35)!important;
+ border-radius:11px!important;background:linear-gradient(100deg,rgba(25,43,68,.96),rgba(12,24,42,.96))!important;
+ color:#f5f7fc!important;box-shadow:0 3px 12px rgba(0,0,0,.15)!important
+}
+#commandsClosedList .final-command-number{color:#ffca42!important;font-weight:900!important;font-size:.9rem!important}
+#commandsClosedList .final-command-customer{color:#f5f7fc!important;font-weight:750!important;font-size:.9rem!important}
+#commandsClosedList .final-command-payment{color:#cbd7e8!important;font-size:.82rem!important}
+#commandsClosedList .final-command-total{color:#fff!important;font-size:.92rem!important;font-weight:850!important}
+#commandsClosedList .final-command-menu summary{
+ padding:8px 12px!important;border:1px solid rgba(255,255,255,.13)!important;
+ border-radius:9px!important;background:linear-gradient(180deg,#304665,#20334f)!important;
+ color:#fff!important;font-size:.75rem!important
+}
+#commandsClosedList .final-command-menu-items{
+ background:#142238!important;border:1px solid #526985!important;border-radius:10px!important;
+ box-shadow:0 12px 26px rgba(0,0,0,.4)!important
+}
+#commandsClosedList .final-command-menu-items button{background:transparent!important;color:#f4f7fc!important}
+#commandsClosedList .final-command-menu-items button:hover{background:#263d5d!important}
+#commandsClosedList .command-empty{
+ padding:17px 18px!important;border:1px dashed rgba(135,160,194,.4)!important;
+ border-radius:12px!important;background:rgba(20,34,55,.72)!important;
+ color:#c4d0e1!important;font-size:.9rem!important
+}
+#commandsBoardView #commandsArchiveTools{justify-content:flex-end!important;margin:12px 0 4px!important}
+#commandsBoardView #commandsArchiveTools button{
+ padding:11px 15px!important;border:1px solid rgba(133,160,198,.38)!important;
+ border-radius:10px!important;background:linear-gradient(180deg,#2b405e,#1a2b45)!important;
+ color:#f6f8fc!important;font-size:.78rem!important;font-weight:850!important;
+ box-shadow:0 4px 12px rgba(0,0,0,.18)!important
+}
+#commandsBoardView #commandsArchivePanel{
+ border:1px solid rgba(238,183,42,.3)!important;border-radius:15px!important;
+ background:linear-gradient(145deg,rgba(21,35,56,.98),rgba(9,19,34,.98))!important;
+ color:#f4f7fc!important;box-shadow:0 10px 28px rgba(0,0,0,.2)!important
+}
+#commandsBoardView #commandsArchivePanel h3{color:#fff!important;font-size:1.08rem!important}
+#commandsBoardView #commandsArchivePanel p{color:#c1cde0!important}
+#commandsBoardView #commandsArchivePanel input{
+ min-height:40px!important;padding:9px 11px!important;border:1px solid #536985!important;
+ border-radius:9px!important;background:#101e32!important;color:#f7f9fc!important
+}
+#commandsBoardView #commandsArchivePanel button{
+ min-height:38px!important;padding:8px 12px!important;border:1px solid rgba(255,255,255,.14)!important;
+ border-radius:9px!important;background:#263d5c!important;color:#fff!important;font-weight:800!important
+}
+#commandsBoardView #commandsArchivePanel .archive-command-row{
+ background:rgba(20,34,55,.95)!important;border-color:rgba(104,137,181,.4)!important
+}
+@media(max-width:760px){
+ #commandsOpenList.command-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+ #commandsOpenList>.command-card,#commandsOpenList>.command-new{min-height:190px!important;padding:12px 10px!important}
+ #commandsClosedList .final-command-row{grid-template-columns:minmax(0,1fr) auto!important;gap:6px 9px!important;padding:9px 10px!important}
+ #commandsClosedList .final-command-number,#commandsClosedList .final-command-customer,
+ #commandsClosedList .final-command-payment,#commandsClosedList .final-command-total{grid-column:1!important}
+ #commandsClosedList .final-command-actions{grid-column:2!important;grid-row:1/5!important;align-self:center!important}
+}
+@media(max-width:430px){
+ #commandsOpenList.command-grid{grid-template-columns:1fr 1fr!important}
+ #commandsOpenList .command-card h3{font-size:.88rem!important}
+ #commandsOpenList .command-total{font-size:1.12rem!important}
+ #commandsOpenList>.command-new:before{width:44px;height:44px;font-size:34px}
+}
+</style>
+
 </head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel"><h2>Entrar</h2><input id="pw" type="password" placeholder="Senha administrativa" style="padding:12px;width:100%"><button class="primary" style="margin-top:10px" onclick="login()">ENTRAR</button></div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
 <section id="orders" class="panel"><h2>Pedidos</h2><div id="ordersList"></div></section>
 <section id="products" class="panel" style="display:none"><h2>Produtos</h2>
