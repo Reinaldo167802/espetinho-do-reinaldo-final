@@ -328,14 +328,27 @@ app.get('/api/admin/customers/:id/receipts',auth,async(req,res)=>{try{
  res.json(result);
 }catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar os comprovantes do cliente.'})}});
 app.post('/api/admin/customers/:id/receipts/:receiptId/print',auth,async(req,res)=>{try{const customerId=Number(req.params.id),receiptId=Number(req.params.receiptId);const row=await one('SELECT * FROM command_receipts WHERE id='+(isPg?'$1':'?')+' AND customer_id='+(isPg?'$2':'?'),[receiptId,customerId]);if(!row)return res.status(404).json({error:'Comprovante não encontrado.'});const payload=JSON.parse(row.payload);await enqueuePrint('reprint-customer-receipt-'+row.id+'-'+Date.now(),'receipt',payload);res.json({ok:true});}catch(e){console.error(e);res.status(500).json({error:'Não foi possível reimprimir o comprovante.'})}});
+function groupCommandPrintItems(items){
+ const grouped=new Map(),result=[];
+ for(const item of (Array.isArray(items)?items:[])){
+  const code=String(item.internal_code||'').trim().toUpperCase();
+  const price=Number(item.unit_price||0);
+  if(!code){result.push({...item});continue;}
+  const key=code+'|'+price.toFixed(4);
+  const current=grouped.get(key);
+  if(current){current.qty=Number(current.qty||0)+Number(item.qty||0);current.total=Number(current.total||0)+Number(item.total||0);}
+  else{const copy={...item,qty:Number(item.qty||0),total:Number(item.total||0)};grouped.set(key,copy);result.push(copy);}
+ }
+ return result;
+}
 app.post('/api/admin/print/command/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
  if(!c)return res.status(404).json({error:'Comanda não encontrada'});
- const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
+ const items=await q('SELECT ci.*,p.internal_code FROM command_items ci LEFT JOIN products p ON p.id=ci.product_id WHERE ci.command_id='+(isPg?'$1':'?')+' ORDER BY ci.id',[id]);
  let payments=await q('SELECT payment,amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
  if(!payments.length&&c.payment)payments=[{payment:c.payment,amount:Number(c.total||0),customer:c.customer||''}];
  const stage=String(req.body.stage||'conferencia');
- const deliveryFee=Number(c.delivery_fee||0);const basePayload={title:stage==='paga'?'COMPROVANTE DE VENDA':'CONFERÊNCIA DE CONTA',stage,command:c.number,customer:c.customer||'',items,subtotal:Math.max(0,Number(c.total||0)-deliveryFee),delivery_fee:deliveryFee,total:Number(c.total||0),payment:c.payment||'Pendente',payments,created_at:c.closed_at||c.created_at};
+ const deliveryFee=Number(c.delivery_fee||0);const basePayload={title:stage==='paga'?'COMPROVANTE DE VENDA':'CONFERÊNCIA DE CONTA',stage,command:c.number,customer:c.customer||'',items:groupCommandPrintItems(items),subtotal:Math.max(0,Number(c.total||0)-deliveryFee),delivery_fee:deliveryFee,total:Number(c.total||0),payment:c.payment||'Pendente',payments,created_at:c.closed_at||c.created_at};
  const key='command-'+(stage==='paga'?'receipt':'bill')+'-'+id+'-'+Date.now();
  await enqueuePrint(key,stage==='paga'?'receipt':'bill',basePayload);
  let individualCount=0;
@@ -1122,7 +1135,7 @@ app.delete('/api/garcom/commands/:id/items/:itemId',waiterAuth,async(req,res)=>{
 });
 app.post('/api/garcom/commands/:id/solicitar-fechamento',waiterAuth,async(req,res)=>{try{const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);if(!c)return res.status(404).json({error:'Comanda não encontrada.'});if(c.status!=='aberta')return res.status(409).json({error:'Esta comanda não está aberta.'});await run('UPDATE commands SET close_requested_at=CURRENT_TIMESTAMP WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,message:'Fechamento solicitado. Chame o responsável pelo caixa.'});}catch(e){res.status(500).json({error:'Não foi possível solicitar o fechamento.'});}});
 
-app.get('/api/admin/commands',auth,async(req,res)=>{const rows=await q('SELECT * FROM commands ORDER BY id DESC');for(const c of rows){c.items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);c.payment_details=await q('SELECT payment,amount,customer,created_at FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);if(!c.payment_details.length&&['pix','dinheiro','debito','credito','fiado'].includes(String(c.payment||'').toLowerCase()))c.payment_details=[{payment:c.payment,amount:Number(c.total||0)}];}res.json(rows);});
+app.get('/api/admin/commands',auth,async(req,res)=>{const rows=await q('SELECT * FROM commands ORDER BY id DESC');for(const c of rows){c.items=await q('SELECT ci.*,p.internal_code FROM command_items ci LEFT JOIN products p ON p.id=ci.product_id WHERE ci.command_id='+(isPg?'$1':'?')+' ORDER BY ci.id',[c.id]);c.payment_details=await q('SELECT payment,amount,customer,created_at FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);if(!c.payment_details.length&&['pix','dinheiro','debito','credito','fiado'].includes(String(c.payment||'').toLowerCase()))c.payment_details=[{payment:c.payment,amount:Number(c.total||0)}];}res.json(rows);});
 app.post('/api/admin/commands',auth,async(req,res)=>{
  try{
   const customer=String(req.body.customer||'').trim();
