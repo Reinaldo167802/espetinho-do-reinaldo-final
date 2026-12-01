@@ -442,8 +442,8 @@ function renderCommandDetails(c,activeProducts){
     <div class="command-summary-line"><span>🛒 Produtos (${items.length} ${items.length===1?'item':'itens'})</span><b>${money(subtotal)}</b></div>
     <div class="command-summary-delivery"><div class="command-summary-line"><label for="cmdDeliveryFee">🛵 Taxa de entrega</label><b>${money(c.delivery_fee||0)}</b></div><div class="command-delivery-edit"><input id="cmdDeliveryFee" type="number" min="0" max="10000" step="0.01" inputmode="decimal" value="${Number(c.delivery_fee||0).toFixed(2)}" aria-label="Taxa de entrega em reais"><button type="button" onclick="saveCommandDeliveryFee(${c.id})">SALVAR TAXA</button></div></div>
     <div class="command-summary-total"><span>TOTAL GERAL</span><strong>${money(c.total)}</strong></div>
+    <div class="command-summary-payment-note">A forma de pagamento será informada ao finalizar a comanda.</div>
    </section>
-   <section class="command-payment-hint"><h3>▣ Pagamento</h3><p>As formas de pagamento serão definidas na finalização da comanda.</p><button type="button" onclick="showCommandPayment()">FINALIZAR E INFORMAR PAGAMENTO</button></section>
   </aside>
  </div>
  <div class="command-detail-actions command-action-row"><button type="button" class="command-action-back" onclick="saveCommandAndReturn()">↩ GUARDAR E VOLTAR</button><button type="button" class="command-action-pdf" onclick="openCommandDocument(${c.id},'a4')">▤ COMANDA A4 / PDF</button><button type="button" class="command-action-print" onclick="printCommand(${c.id},'conferencia')">▣ CONFERIR CONTA / IMPRIMIR</button><button type="button" class="command-action-finalize" onclick="showCommandPayment()">✓ FINALIZAR E PAGAR</button></div>

@@ -1007,6 +1007,84 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 @media(max-width:460px){#commandDetailView .command-add-product-row{grid-template-columns:minmax(0,1fr) 100px}#commandDetailView .command-launch-product{grid-column:1/-1}#commandDetailView .command-items-row{grid-template-columns:22px minmax(0,1fr) 42px 70px 70px 36px;gap:3px;padding:8px 5px;font-size:.66rem}#commandDetailView .command-item-delete{width:34px;height:36px}#commandDetailView .command-summary-total strong{font-size:1.25rem}}
 </style>
 
+
+<style id="command-workspace-refinement-20261201">
+/* Ajustes pontuais aprovados: somente tela interna de lançamento e modal de pagamento. */
+#commandDetailView{max-width:none!important;width:100%!important;margin:0 auto!important;padding:12px!important;box-sizing:border-box!important}
+#commandDetailView .command-workspace-top{gap:18px!important;margin-bottom:18px!important;padding:12px 8px 18px!important}
+#commandDetailView .command-workspace-title h2{font-size:clamp(1.45rem,2.3vw,2.15rem)!important}
+#commandDetailView .command-workspace-info{gap:10px!important}
+#commandDetailView .command-info-card{padding:13px 15px!important}
+#commandDetailView .command-workspace-layout{grid-template-columns:minmax(0,1fr) minmax(300px,360px)!important;gap:18px!important}
+#commandDetailView .command-workspace-main{gap:16px!important}
+#commandDetailView .command-add-panel,#commandDetailView .command-items-panel{padding:20px!important;border-radius:15px!important}
+#commandDetailView .command-add-panel h3,#commandDetailView .command-items-panel h3{font-size:1.2rem!important;margin-bottom:17px!important}
+#commandDetailView .command-add-product-row{grid-template-columns:minmax(0,1fr) 160px 185px!important;gap:12px!important}
+#commandDetailView .command-product-search{min-height:60px!important;font-size:1.08rem!important;padding:15px 17px!important}
+#commandDetailView .command-qty-stepper{min-height:60px!important;grid-template-columns:48px minmax(0,1fr) 48px!important}
+#commandDetailView .command-qty-stepper button,#commandDetailView .command-qty-stepper input{height:58px!important}
+#commandDetailView .command-launch-product{min-height:60px!important;font-size:1rem!important}
+#commandDetailView .command-product-controls{gap:10px!important;margin-top:12px!important}
+#commandDetailView .command-product-controls select{min-height:46px!important;padding:10px 12px!important}
+#commandDetailView .command-items-header,#commandDetailView .command-items-row{grid-template-columns:42px minmax(180px,1fr) 76px 115px 115px 64px!important;gap:11px!important;padding:14px 14px!important}
+#commandDetailView .command-items-header{font-size:.84rem!important}
+#commandDetailView .command-items-row{min-height:72px!important;font-size:.94rem!important}
+#commandDetailView .command-item-name{font-size:.96rem!important}
+#commandDetailView .command-item-qty,#commandDetailView .command-item-unit,#commandDetailView .command-item-total{font-size:.94rem!important}
+#commandDetailView .command-item-delete{width:42px!important;height:42px!important}
+#commandDetailView .command-summary-panel{align-self:start!important}
+#commandDetailView .command-summary-panel h3{font-size:1.16rem!important;padding:17px 18px!important}
+#commandDetailView .command-summary-line{font-size:.96rem!important;padding:16px 18px!important}
+#commandDetailView .command-summary-total{padding:19px 18px!important}
+#commandDetailView .command-summary-total strong{font-size:1.7rem!important}
+#commandDetailView .command-summary-payment-note{padding:13px 18px 16px;color:#aab8ca;font-size:.82rem;line-height:1.45;border-top:1px solid #29384b}
+#commandDetailView .command-detail-actions.command-action-row{gap:12px!important;margin-top:18px!important}
+#commandDetailView .command-detail-actions.command-action-row>button{min-height:68px!important;font-size:clamp(.76rem,.95vw,.95rem)!important}
+.command-payment-modal{background:rgba(3,9,18,.78)!important;backdrop-filter:blur(7px);padding:18px!important}
+.command-payment-dialog{width:min(650px,100%)!important;max-height:min(90vh,820px)!important;overflow:auto!important;background:linear-gradient(155deg,#172437 0%,#0d1725 100%)!important;color:#f5f8fc!important;border:1px solid #3b506b!important;border-radius:19px!important;box-shadow:0 24px 80px rgba(0,0,0,.55)!important}
+.command-payment-modal-head{position:sticky;top:0;z-index:2;padding:19px 22px!important;background:linear-gradient(110deg,#1d2e44,#111d2d)!important;border-bottom:1px solid #34465d!important;font-size:1.22rem!important;color:#fff!important}
+.command-payment-modal-head strong{font-size:1.25rem!important;letter-spacing:.01em}
+.command-payment-close{width:42px;height:42px!important;padding:0!important;border:1px solid #50627a!important;border-radius:12px!important;background:#26374d!important;color:#fff!important;font-size:1.15rem!important;cursor:pointer}
+.command-payment-modal-body{padding:22px!important}
+.command-payment-modal-body .command-payment-box{display:block!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;color:#f5f8fc!important}
+.command-payment-modal-body .command-payment-box> b{display:block;margin-bottom:12px;color:#f8c331;font-size:1.08rem;letter-spacing:.02em}
+.command-payment-modal-body .command-payment-box>p{margin:0 0 18px!important;padding:15px 17px;border:1px solid #344a64;border-radius:12px;background:#101d2d;color:#d7e1ee!important;font-size:1.06rem!important}
+.command-payment-modal-body .command-payment-box>p strong{color:#ffd04a;font-size:1.25rem}
+.command-payment-modal-body #cmdPaymentRows{display:grid;gap:12px}
+.command-payment-modal-body .cmd-payment-row{display:grid!important;grid-template-columns:minmax(0,1.1fr) minmax(130px,.75fr) 44px!important;gap:10px!important;align-items:center!important;margin:0!important;padding:14px!important;border:1px solid #344a64!important;border-radius:14px!important;background:linear-gradient(145deg,#1a2a3e,#142235)!important}
+.command-payment-modal-body .cmdPayMethod,.command-payment-modal-body .cmdPayAmount,.command-payment-modal-body .cmdPayCustomer{width:100%!important;min-width:0!important;min-height:48px!important;box-sizing:border-box!important;padding:11px 13px!important;border:1px solid #536982!important;border-radius:10px!important;background:#0c1725!important;color:#f8fafc!important;font-size:1rem!important}
+.command-payment-modal-body .cmdPayMethod{grid-column:1!important;grid-row:1!important}
+.command-payment-modal-body .cmdPayAmount{grid-column:2!important;grid-row:1!important}
+.command-payment-modal-body .cmdPayRemove{grid-column:3!important;grid-row:1!important;width:44px!important;height:44px!important;padding:0!important;border:1px solid #a83c4b!important;border-radius:10px!important;background:#8f2638!important;color:#fff!important;font-size:1.1rem!important;font-weight:900!important;cursor:pointer}
+.command-payment-modal-body .cmdPayCustomer{grid-column:1/-1!important;grid-row:2!important}
+.command-payment-modal-body .cmdPayMethod:focus,.command-payment-modal-body .cmdPayAmount:focus,.command-payment-modal-body .cmdPayCustomer:focus{outline:2px solid #f4bd27!important;outline-offset:1px}
+.command-payment-modal-body .command-save{min-height:48px!important;margin:14px 0!important;padding:12px 16px!important;border:1px solid #4b78a8!important;border-radius:11px!important;background:linear-gradient(180deg,#285d91,#1b426d)!important;color:#fff!important;font-size:.92rem!important;font-weight:900!important;cursor:pointer}
+.command-payment-modal-body #cmdPaymentSummary{margin:5px 0 14px!important;padding:15px 16px!important;border:1px solid #315b49!important;border-radius:12px!important;background:#102b25!important;font-size:1rem!important}
+.command-payment-modal-body .command-finalize{width:100%!important;min-height:54px!important;padding:14px 18px!important;border:1px solid #25d366!important;border-radius:12px!important;background:linear-gradient(180deg,#16bd55,#078338)!important;color:#fff!important;font-size:1rem!important;font-weight:950!important;letter-spacing:.02em;cursor:pointer}
+@media(max-width:1050px){
+ #commandDetailView .command-workspace-layout{grid-template-columns:minmax(0,1fr) 320px!important}
+ #commandDetailView .command-add-product-row{grid-template-columns:minmax(0,1fr) 145px 165px!important}
+}
+@media(max-width:760px){
+ #commandDetailView{padding:6px!important}
+ #commandDetailView .command-workspace-layout{grid-template-columns:1fr!important}
+ #commandDetailView .command-workspace-side{grid-row:auto!important}
+ #commandDetailView .command-add-product-row{grid-template-columns:minmax(0,1fr) 125px!important}
+ #commandDetailView .command-launch-product{grid-column:1/-1!important}
+ #commandDetailView .command-items-table{overflow-x:auto!important}
+ #commandDetailView .command-items-header,#commandDetailView .command-items-row{min-width:660px!important}
+ #commandDetailView .command-detail-actions.command-action-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .command-payment-modal{padding:9px!important}
+ .command-payment-dialog{max-height:94vh!important;border-radius:15px!important}
+ .command-payment-modal-body{padding:14px!important}
+ .command-payment-modal-body .cmd-payment-row{grid-template-columns:minmax(0,1fr) 44px!important}
+ .command-payment-modal-body .cmdPayMethod{grid-column:1!important;grid-row:1!important}
+ .command-payment-modal-body .cmdPayAmount{grid-column:1!important;grid-row:2!important}
+ .command-payment-modal-body .cmdPayRemove{grid-column:2!important;grid-row:1!important}
+ .command-payment-modal-body .cmdPayCustomer{grid-column:1/-1!important;grid-row:3!important}
+}
+</style>
+
 </head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel"><h2>Entrar</h2><input id="pw" type="password" placeholder="Senha administrativa" style="padding:12px;width:100%"><button class="primary" style="margin-top:10px" onclick="login()">ENTRAR</button></div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
 <section id="orders" class="panel"><h2>Pedidos</h2><div id="ordersList"></div></section>
 <section id="products" class="panel" style="display:none"><h2>Produtos</h2>
