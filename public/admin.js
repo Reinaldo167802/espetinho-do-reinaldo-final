@@ -1148,9 +1148,15 @@ function openSaleProductRegistration(){
 }
 async function openInsumoRegistration(){
  closeProductCreateMenu();
- $('salesProductArea').style.display='none';$('insumoArea').style.display='block';
- clearInsumoForm();
- await loadInsumos();
+ const salesArea=$('salesProductArea'), insumoArea=$('insumoArea');
+ // Keep the existing insumo form visible even if list loading fails.
+ if(salesArea)salesArea.style.display='none';
+ if(!insumoArea){alert('A área de cadastro de insumos não foi encontrada nesta versão da tela.');return;}
+ insumoArea.style.display='block';
+ try{clearInsumoForm();}catch(e){console.error('Falha ao limpar formulário de insumos:',e);}
+ try{await loadInsumos();}catch(e){console.error('Falha ao carregar lista de insumos:',e);}
+ // Reassert visibility after async loading to prevent the form disappearing.
+ insumoArea.style.display='block';
 }
 async function loadInsumos(){
  const box=$('insumosList');if(box)box.innerHTML='<p>Carregando insumos...</p>';
