@@ -206,12 +206,12 @@ async function sendFiadoWhatsApp(customer,payload){
  const infoSent=await infoRes.json();if(!infoRes.ok)throw new Error('Falha no envio da mensagem informativa WhatsApp: '+JSON.stringify(infoSent));
  const mediaRes=await fetch(base+'/media',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const media=await mediaRes.json();if(!mediaRes.ok||!media.id)throw new Error('Falha no upload do PDF ao WhatsApp: '+JSON.stringify(media));
  const msg={messaging_product:'whatsapp',to:phone,type:'document',document:{id:media.id,filename:'Comprovante_Fiado.pdf',caption:'Comprovante individual informativo — comanda '+String(payload.number||'')}};
- const sendRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(msg)});const sent=await sendRes.json();if(!sendRes.ok)throw new Error('Falha no envio WhatsApp: '+JSON.stringify(sent));return sent;
+ const sendRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(msg)});const sent=await sendRes.json();if(!sendRes.ok)throw new Error('Falha no envio WhatsApp do PDF: '+JSON.stringify(sent));return {textMessageId:infoSent.messages?.[0]?.id||null,documentMessageId:sent.messages?.[0]?.id||null,textApiResponse:infoSent,documentApiResponse:sent};
 }
 async function autoSendFiadoReceipts(commandId,command,items,parts){
  for(const part of parts){try{const customers=await q('SELECT * FROM customers');const customer=customers.find(x=>normText(x.name)===normText(part.customer));if(!customer)throw new Error('Cliente não encontrado no cadastro: '+part.customer);
   const payload={receiptType:'fiado_individual',title:'COMPROVANTE INDIVIDUAL DE FIADO',commandId,number:command.number,customer:command.customer||'',fiadoCustomer:customer.name,fiadoAmount:Number(part.amount),responsibility_amount:Number(part.amount),items:items.map(x=>({name:x.name,qty:x.qty,unit_price:x.unit_price,total:x.total})),delivery_fee:Number(command.delivery_fee||0),total:Number(command.total||0),created_at:command.closed_at||new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),notes:'Consumo lançado no fiado; não é comprovante de pagamento.'};
-  const result=await sendFiadoWhatsApp(customer,payload);console.log('WhatsApp comprovante fiado enviado',commandId,customer.name,result.messages?.[0]?.id||'ok');
+  const result=await sendFiadoWhatsApp(customer,payload);console.log('WhatsApp API aceitou envio fiado',commandId,customer.name,'texto_id=',result.textMessageId||'sem_id','pdf_id=',result.documentMessageId||'sem_id','destino_final_4=',String(customer.phone||'').replace(/\\D/g,'').slice(-4),'STATUS_ENTREGA_PENDENTE_WEBHOOK');
  }catch(e){console.error('WhatsApp comprovante fiado: envio não concluído para',part.customer,'comanda',commandId,e.message);}}
 }
 
@@ -1498,6 +1498,24 @@ app.get('/api/admin/reports/sales',auth,async(req,res)=>{
  }catch(e){console.error('Erro ao listar vendas do relatório:',e);res.status(500).json({error:'Não foi possível consultar as vendas do período.'});}
 });
 
+// Webhook de status da WhatsApp Cloud API: confirma entregue/lido/falha (não só aceito pela API).
+app.get('/webhook/whatsapp',(req,res)=>{
+ const verify=String(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN||'').trim();
+ if(verify&&req.query['hub.mode']==='subscribe'&&req.query['hub.verify_token']===verify)return res.status(200).send(String(req.query['hub.challenge']||''));
+ return res.sendStatus(403);
+});
+app.post('/webhook/whatsapp',(req,res)=>{
+ try{
+  const entries=req.body?.entry||[];
+  for(const entry of entries)for(const change of (entry.changes||[])){
+   const value=change.value||{};
+   for(const status of (value.statuses||[])){
+    console.log('WhatsApp STATUS',status.id,'destino_final_4=',String(status.recipient_id||'').slice(-4),'status=',status.status,'timestamp=',status.timestamp,'erro=',JSON.stringify(status.errors||[]));
+   }
+  }
+  res.sendStatus(200);
+ }catch(e){console.error('Erro webhook status WhatsApp:',e.message);res.sendStatus(200);}
+});
 app.get('/garcom',(req,res)=>res.sendFile(path.join(__dirname,'public','garcom.html')));
 app.use(express.static(path.join(__dirname,'public')));
 app.get('/*splat',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
