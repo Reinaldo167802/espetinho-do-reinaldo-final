@@ -200,8 +200,12 @@ async function sendFiadoWhatsApp(customer,payload){
  if(phone.length<12||phone.length>13)throw new Error('Telefone do cliente inválido ou incompleto no cadastro.');
  const version=String(process.env.WHATSAPP_API_VERSION||'v21.0').trim();const base=`https://graph.facebook.com/${version}/${phoneId}`;const pdf=await makeFiadoPdf(payload);
  const form=new FormData();form.append('messaging_product','whatsapp');form.append('file',new Blob([pdf],{type:'application/pdf'}),'Comprovante_Fiado_Comanda_'+String(payload.number||payload.commandId||'').replace(/[^a-zA-Z0-9_-]/g,'')+'.pdf');
+ // Mensagem neutra e informativa, sem cobrança ou pedido de pagamento.
+ const infoMsg={messaging_product:'whatsapp',to:phone,type:'text',text:{body:'Olá! Segue em anexo o comprovante informativo dos itens lançados no fiado da comanda '+String(payload.number||'')+'. O documento destaca somente o valor de responsabilidade deste cliente. Esta mensagem é apenas para registro e conferência.'}};
+ const infoRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(infoMsg)});
+ const infoSent=await infoRes.json();if(!infoRes.ok)throw new Error('Falha no envio da mensagem informativa WhatsApp: '+JSON.stringify(infoSent));
  const mediaRes=await fetch(base+'/media',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const media=await mediaRes.json();if(!mediaRes.ok||!media.id)throw new Error('Falha no upload do PDF ao WhatsApp: '+JSON.stringify(media));
- const msg={messaging_product:'whatsapp',to:phone,type:'document',document:{id:media.id,filename:'Comprovante_Fiado.pdf',caption:'Comprovante individual do fiado — comanda '+String(payload.number||'')}};
+ const msg={messaging_product:'whatsapp',to:phone,type:'document',document:{id:media.id,filename:'Comprovante_Fiado.pdf',caption:'Comprovante individual informativo — comanda '+String(payload.number||'')}};
  const sendRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(msg)});const sent=await sendRes.json();if(!sendRes.ok)throw new Error('Falha no envio WhatsApp: '+JSON.stringify(sent));return sent;
 }
 async function autoSendFiadoReceipts(commandId,command,items,parts){
