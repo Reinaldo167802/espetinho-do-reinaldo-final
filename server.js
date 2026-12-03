@@ -181,7 +181,7 @@ async function commandFiadoBalance(command, customerName=''){
 async function makeFiadoPdf(payload){
  const PDFDocument=require('pdfkit');
  return await new Promise((resolve,reject)=>{try{const doc=new PDFDocument({size:'A4',margin:42});const chunks=[];doc.on('data',x=>chunks.push(x));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
-  const logo=path.join(__dirname,'public','logo-espetinho-reinaldo.png');if(fs.existsSync(logo))doc.image(logo,42,35,{fit:[105,65]});
+  // Sem inserir imagem no PDF automático: evita falha 'Unknown image format' e mantém envio independente do logo.
   doc.fontSize(18).text('COMPROVANTE INDIVIDUAL DE FIADO',{align:'center'});doc.moveDown(1.5);doc.fontSize(11);
   doc.text('Cliente responsável: '+String(payload.fiadoCustomer||payload.customer||'—'));
   doc.text('Comanda: '+String(payload.number||payload.command_number||payload.commandId||'—'));
