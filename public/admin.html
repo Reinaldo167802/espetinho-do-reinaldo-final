@@ -1372,6 +1372,75 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 @media(max-height:700px) and (min-width:561px){#login.login-screen{margin-top:6px!important}#login .login-logo{width:min(175px,42vh);margin-bottom:5px}#login .login-card{padding:18px}}
 </style>
 
+
+<style id="command-items-layout-final-fix-20261202">
+/* Correção definitiva: tabela de itens não pode ser cortada nem invadir o resumo. */
+#commandDetailView,
+#commandDetailView .command-workspace-layout,
+#commandDetailView .command-workspace-main,
+#commandDetailView .command-items-panel {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+#commandDetailView .command-workspace-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px) !important;
+  gap: 14px !important;
+}
+#commandDetailView .command-items-table {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  box-sizing: border-box !important;
+}
+#commandDetailView .command-items-header,
+#commandDetailView .command-items-row {
+  display: grid !important;
+  grid-template-columns: 34px minmax(180px, 1fr) 58px 100px 100px 48px !important;
+  gap: 8px !important;
+  align-items: center !important;
+  width: 100% !important;
+  min-width: 650px !important;
+  box-sizing: border-box !important;
+  padding: 11px 10px !important;
+}
+#commandDetailView .command-item-name {
+  min-width: 0 !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  white-space: normal !important;
+}
+#commandDetailView .command-item-qty,
+#commandDetailView .command-item-unit,
+#commandDetailView .command-item-total,
+#commandDetailView .command-item-actions {
+  min-width: 0 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+#commandDetailView .command-item-total { text-align: right !important; }
+#commandDetailView .command-item-delete {
+  max-width: 100% !important;
+}
+@media (max-width: 1100px) {
+  #commandDetailView .command-workspace-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #commandDetailView .command-workspace-side {
+    grid-row: auto !important;
+  }
+}
+@media (max-width: 760px) {
+  #commandDetailView .command-items-header,
+  #commandDetailView .command-items-row {
+    min-width: 650px !important;
+  }
+}
+</style>
+
 </head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
 <img class="login-logo" src="/logo-espetinho-reinaldo.png" alt="Logomarca oficial do Espetinho do Reinaldo">
 <div class="login-card">
