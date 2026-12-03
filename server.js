@@ -175,6 +175,42 @@ async function commandFiadoBalance(command, customerName=''){
  const receivedForCustomer=received.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
  return Math.max(0,Math.round((original-receivedForCustomer)*100)/100);
 }
+
+// Envio automático do comprovante individual de fiado via WhatsApp Business Cloud API.
+// Falhas de WhatsApp são registradas no log e nunca desfazem/impedem o fechamento da comanda.
+async function makeFiadoPdf(payload){
+ const PDFDocument=require('pdfkit');
+ return await new Promise((resolve,reject)=>{try{const doc=new PDFDocument({size:'A4',margin:42});const chunks=[];doc.on('data',x=>chunks.push(x));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
+  const logo=path.join(__dirname,'public','logo-espetinho-reinaldo.png');if(fs.existsSync(logo))doc.image(logo,42,35,{fit:[105,65]});
+  doc.fontSize(18).text('COMPROVANTE INDIVIDUAL DE FIADO',{align:'center'});doc.moveDown(1.5);doc.fontSize(11);
+  doc.text('Cliente responsável: '+String(payload.fiadoCustomer||payload.customer||'—'));
+  doc.text('Comanda: '+String(payload.number||payload.command_number||payload.commandId||'—'));
+  doc.text('Data: '+String(payload.created_at||payload.closed_at||new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));
+  doc.moveDown();doc.fontSize(12).text('Itens da comanda',{underline:true});doc.moveDown(.4);doc.fontSize(10);
+  for(const item of (payload.items||[])){doc.text(`${item.qty||1} x ${item.name||item.sale_label||'Produto'} — ${Number(item.unit_price||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} — ${Number(item.total||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}`);}
+  doc.moveDown();if(Number(payload.delivery_fee||0)>0)doc.text('Taxa de entrega: '+Number(payload.delivery_fee).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}));
+  doc.fontSize(13).text('VALOR DE RESPONSABILIDADE INDIVIDUAL: '+Number(payload.responsibility_amount||payload.fiadoAmount||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),{bold:true});
+  doc.moveDown();doc.fontSize(9).text('Este documento registra consumo lançado no fiado. NÃO é comprovante de pagamento. O valor destacado corresponde somente à responsabilidade deste cliente, não aos valores de outros responsáveis na mesma comanda.');doc.end();
+ }catch(e){reject(e)}});
+}
+async function sendFiadoWhatsApp(customer,payload){
+ const token=String(process.env.WHATSAPP_TOKEN||'').trim(),phoneId=String(process.env.WHATSAPP_PHONE_NUMBER_ID||'').trim();
+ if(!token||!phoneId)throw new Error('Credenciais WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID não configuradas no Railway.');
+ let phone=String(customer.phone||'').replace(/\D/g,'');if(phone.startsWith('0'))phone=phone.slice(1);if(!phone.startsWith('55'))phone='55'+phone;
+ if(phone.length<12||phone.length>13)throw new Error('Telefone do cliente inválido ou incompleto no cadastro.');
+ const version=String(process.env.WHATSAPP_API_VERSION||'v21.0').trim();const base=`https://graph.facebook.com/${version}/${phoneId}`;const pdf=await makeFiadoPdf(payload);
+ const form=new FormData();form.append('messaging_product','whatsapp');form.append('file',new Blob([pdf],{type:'application/pdf'}),'Comprovante_Fiado_Comanda_'+String(payload.number||payload.commandId||'').replace(/[^a-zA-Z0-9_-]/g,'')+'.pdf');
+ const mediaRes=await fetch(base+'/media',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const media=await mediaRes.json();if(!mediaRes.ok||!media.id)throw new Error('Falha no upload do PDF ao WhatsApp: '+JSON.stringify(media));
+ const msg={messaging_product:'whatsapp',to:phone,type:'document',document:{id:media.id,filename:'Comprovante_Fiado.pdf',caption:'Comprovante individual do fiado — comanda '+String(payload.number||'')}};
+ const sendRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(msg)});const sent=await sendRes.json();if(!sendRes.ok)throw new Error('Falha no envio WhatsApp: '+JSON.stringify(sent));return sent;
+}
+async function autoSendFiadoReceipts(commandId,command,items,parts){
+ for(const part of parts){try{const customers=await q('SELECT * FROM customers');const customer=customers.find(x=>normText(x.name)===normText(part.customer));if(!customer)throw new Error('Cliente não encontrado no cadastro: '+part.customer);
+  const payload={receiptType:'fiado_individual',title:'COMPROVANTE INDIVIDUAL DE FIADO',commandId,number:command.number,customer:command.customer||'',fiadoCustomer:customer.name,fiadoAmount:Number(part.amount),responsibility_amount:Number(part.amount),items:items.map(x=>({name:x.name,qty:x.qty,unit_price:x.unit_price,total:x.total})),delivery_fee:Number(command.delivery_fee||0),total:Number(command.total||0),created_at:command.closed_at||new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),notes:'Consumo lançado no fiado; não é comprovante de pagamento.'};
+  const result=await sendFiadoWhatsApp(customer,payload);console.log('WhatsApp comprovante fiado enviado',commandId,customer.name,result.messages?.[0]?.id||'ok');
+ }catch(e){console.error('WhatsApp comprovante fiado: envio não concluído para',part.customer,'comanda',commandId,e.message);}}
+}
+
 function normText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
 function isSandwichProduct(product){
  const category=normText(product?.category||'');
@@ -1347,6 +1383,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),[part.payment==='fiado'?'fiado':'entrada',description,part.amount,part.payment]);
   }
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
+  if(fiadoParts.length)autoSendFiadoReceipts(id,updated,commandItems,fiadoParts).catch(e=>console.error('Erro geral no envio automático de fiado WhatsApp:',e));
   res.json({ok:true,command:updated,payments:normalized});
  }catch(e){console.error('Erro ao fechar comanda:',e);res.status(500).json({error:e.message||'Erro ao fechar comanda'})}
 });
