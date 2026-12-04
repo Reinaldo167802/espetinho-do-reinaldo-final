@@ -1147,28 +1147,25 @@ function openSaleProductRegistration(){
  newProductForm();
 }
 async function openInsumoRegistration(){
- // Abre o cadastro dentro da aba Produtos sem depender do estado anterior das telas.
  try{
+  closeProductCreateMenu();
   const productsPanel=$('products'),salesArea=$('salesProductArea'),insumoArea=$('insumoArea');
   if(!productsPanel||!salesArea||!insumoArea){
-   alert('Não foi possível abrir o cadastro de insumos: área da tela não encontrada.');
+   console.error('Cadastro de insumo: estrutura HTML não encontrada.',{productsPanel,salesArea,insumoArea});
+   alert('Não foi possível abrir o cadastro de insumos: a tela HTML está incompleta. Atualize admin.html e admin.js juntos.');
    return;
   }
-  if(productsPanel.style.display==='none')productsPanel.style.display='block';
-  closeProductCreateMenu();
+  // Mantém a aba Produtos visível e alterna apenas o conteúdo interno do cadastro.
+  productsPanel.style.display='block';
   salesArea.style.display='none';
   insumoArea.style.display='block';
-  insumoArea.style.visibility='visible';
-  insumoArea.style.opacity='1';
   clearInsumoForm();
-  // O formulário fica visível mesmo se a consulta de lista/fornecedores falhar.
-  loadInsumos().catch(e=>{
-   const box=$('insumosList');
-   if(box)box.innerHTML='<p>Cadastro aberto. A lista não carregou: '+esc(e.message||'erro de conexão')+'</p>';
-  });
- }catch(e){
-  console.error('Falha ao abrir Cadastro de Insumo:',e);
-  alert('Erro ao abrir Cadastro de Insumo: '+(e.message||'falha inesperada'));
+  await loadInsumos();
+ }catch(error){
+  console.error('Falha ao abrir Cadastro de Insumo:',error);
+  const area=$('insumoArea');if(area)area.style.display='block';
+  const box=$('insumosList');if(box)box.innerHTML='<p class="error">Falha ao abrir/carregar insumos. Atualize a tela e tente novamente.</p>';
+  const msg=$('insumoMsg');if(msg)msg.textContent='Erro ao abrir cadastro: '+(error?.message||'falha inesperada');
  }
 }
 async function loadInsumos(){
