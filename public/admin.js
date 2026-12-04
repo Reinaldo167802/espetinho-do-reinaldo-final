@@ -68,19 +68,19 @@ async function downloadDatabaseBackup(){if(!confirm('Gerar e baixar uma cópia d
 let cachedProducts=[];
 function filterProductList(){
  const term=String($('productSearch')?.value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
- const rows=cachedProducts.filter(p=>[p.name,p.internal_code,p.barcode,p.category].some(v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(term)));
+ const rows=cachedProducts.filter(p=>[p.name,p.internal_code,p.barcode,p.category,p.product_type].some(v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(term)));
  $('productsListTable').innerHTML=rows.map(p=>`<tr>
  <td>${p.image?`<img class="admin-product-thumb" src="${escAttr(p.image)}" alt="${escAttr(p.name)}" loading="lazy" onerror="this.style.display='none'">`:'<span class="admin-product-no-photo">—</span>'}</td>
  <td><b>${esc(p.internal_code||'-')}</b></td><td>${esc(p.name||'')}</td><td>${esc(p.category||'')}</td>
  <td>${moneyCost(p.cost_price)}</td><td>${money(p.price)}</td>
  <td class="${Number(p.stock)<=Number(p.min_stock)&&Number(p.min_stock)>0?'low':''}">${esc(p.stock)} ${esc(p.unit||'un')}</td>
  <td>${p.active?'Ativo':'Inativo'}</td><td class="product-actions" colspan="2"><div class="product-action-buttons"><button type="button" onclick="editProduct(${Number(p.id)})">Editar</button>${p.active?`<button type="button" onclick="del(${Number(p.id)})">Inativar</button>`:'<span>—</span>'}</div></td>
- </tr>`).join('')||'<tr><td colspan="10">Nenhum produto encontrado.</td></tr>';
+ </tr>`).join('')||'<tr><td colspan="11">Nenhum produto encontrado.</td></tr>';
 }
 async function loadProducts(){
  if($('salesProductArea'))$('salesProductArea').style.display='block';if($('insumoArea'))$('insumoArea').style.display='none';
- cachedProducts=await api('/api/admin/products?type=venda');
- $('productsList').innerHTML='<div class="table"><table><thead><tr><th>Foto</th><th>Código</th><th>Nome</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Status</th><th>Editar</th><th>Inativar</th></tr></thead><tbody id="productsListTable"></tbody></table></div>';
+ cachedProducts=await api('/api/admin/products?type=all');
+ $('productsList').innerHTML='<div class="table"><table><thead><tr><th>Foto</th><th>Código</th><th>Nome</th><th>Categoria</th><th>Tipo</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Status</th><th>Editar</th><th>Inativar</th></tr></thead><tbody id="productsListTable"></tbody></table></div>';
  filterProductList();$('productListScreen').style.display='block';$('productFormArea').style.display='none';
 }
 function newProductForm(){editingId=null;xmlPackContext=null;clearForm();if($('pInternalCode'))$('pInternalCode').value='Gerado automaticamente ao salvar';$('pcost').readOnly=false;$('xmlProductPackBox').style.display='none';$('productListScreen').style.display='none';$('productFormArea').style.display='block';if(typeof positionProductPhotoPreview==='function')positionProductPhotoPreview();$('productFormTitle').textContent='Cadastrar Produto Novo';}
@@ -1149,9 +1149,12 @@ function openSaleProductRegistration(){
 }
 async function openInsumoRegistration(){
  closeProductCreateMenu();
- $('salesProductArea').style.display='none';$('insumoArea').style.display='block';
- clearInsumoForm();
- await loadInsumos();
+ $('insumoArea').style.display='none';$('salesProductArea').style.display='block';
+ newProductForm();
+ if($('pProductType'))$('pProductType').value='insumo';
+ updateProductTypeForm();
+ $('productFormTitle').textContent='Cadastrar Insumo de Produção';
+ $('saveBtn').textContent='CADASTRAR INSUMO';
 }
 async function loadInsumos(){
  const box=$('insumosList');if(box)box.innerHTML='<p>Carregando insumos...</p>';
