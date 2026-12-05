@@ -224,6 +224,7 @@ async function importProductsExcel(){
  }catch(e){status.textContent='Erro ao ler/importar planilha: '+e.message;alert(status.textContent);}
 }
 
+function commandDateKey(v){if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$/.test(raw))return raw.slice(0,10);return cashDateKey(raw)}
 function cashDateKey(v){if(!v)return '';const raw=String(v).trim();const dateOnly=raw.match(/^(\d{4}-\d{2}-\d{2})$/);if(dateOnly)return dateOnly[1];let normalized=raw;if(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(normalized))normalized=normalized.replace(' ','T')+'Z';else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(normalized)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(normalized))normalized+='Z';const d=new Date(normalized);if(Number.isNaN(d.getTime()))return '';return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 function localDateKey(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function cashToday(){if($('cashDailyView'))$('cashDailyView').style.display='block';if($('cashHistoryScreen'))$('cashHistoryScreen').style.display='none';if($('cashDate'))$('cashDate').value=localDateKey();loadCash()}
@@ -385,7 +386,7 @@ function closeCommandArchive(){
 function filterCommandArchive(){
  const day=$('commandsArchiveDate')?.value||'';if(!day){$('commandsArchiveResults').innerHTML='<div class="command-empty">Selecione uma data para consultar.</div>';return;}
  const term=String($('commandsArchiveSearch')?.value||'').trim().toLocaleLowerCase('pt-BR');
- const rows=commandRowsCache.filter(c=>c.status!=='aberta'&&cashDateKey(c.closed_at||c.created_at)===day&&(!term||String(c.number||'').toLocaleLowerCase('pt-BR').includes(term)||String(c.customer||'').toLocaleLowerCase('pt-BR').includes(term))).sort((a,b)=>Number(b.id)-Number(a.id));
+ const rows=commandRowsCache.filter(c=>c.status!=='aberta'&&commandDateKey(c.closed_at||c.created_at)===day&&(!term||String(c.number||'').toLocaleLowerCase('pt-BR').includes(term)||String(c.customer||'').toLocaleLowerCase('pt-BR').includes(term))).sort((a,b)=>Number(b.id)-Number(a.id));
  $('commandsArchiveResults').innerHTML=rows.length?rows.map(archiveCommandRowHtml).join(''):'<div class="command-empty">Nenhuma comanda encontrada para esta data.</div>';
 }
 async function loadCommands(){
@@ -395,7 +396,7 @@ async function loadCommands(){
   const activeProducts=products.filter(p=>p.active===true||p.active===1);
   const opened=commandRowsCache.filter(c=>c.status==='aberta').sort((a,b)=>Number(a.number)-Number(b.number));
   const today=cashDateKey(new Date().toISOString());
-  const closedToday=commandRowsCache.filter(c=>c.status!=='aberta'&&cashDateKey(c.closed_at||c.created_at)===today).sort((a,b)=>Number(b.id)-Number(a.id));
+  const closedToday=commandRowsCache.filter(c=>c.status!=='aberta'&&commandDateKey(c.closed_at||c.created_at)===today).sort((a,b)=>Number(b.id)-Number(a.id));
   const card=c=>{const emptyOpen=c.status==='aberta'&&(!Array.isArray(c.items)||c.items.length===0)&&Number(c.total||0)<=0.001;return `<article class="command-card ${c.status==='aberta'?'open':'closed'}"><div class="command-meta"><span class="command-status">${c.status==='aberta'?'EM ATENDIMENTO':(String(c.payment||'').toLowerCase()==='fiado'?'FIADO / A RECEBER':String(c.payment||'').toLowerCase()==='pendente'?'AGUARDANDO PAGAMENTO':'FINALIZADA')}</span><h3>Comanda ${esc(c.number)} · ${esc(c.customer||'Sem cadastro')}</h3></div><div class="command-total">${money(c.total)}</div>${c.status!=='aberta'?commandPaymentHtml(c):''}${c.status==='aberta'?`<span class="command-time">${esc(commandElapsed(c.created_at))}</span><button class="command-open-btn" onclick="openCommandDetails(${c.id})">ABRIR</button>${emptyOpen?`<button type="button" class="danger" style="display:block;margin-top:7px;background:#b42318!important;color:#fff!important;border:0!important;padding:8px 10px!important;border-radius:7px!important;font-weight:800!important" onclick="deleteEmptyCommand(${c.id})">EXCLUIR COMANDA VAZIA</button>`:''}`:`<span class="command-time">${esc(cashDateKey(c.closed_at||c.created_at)||'Data não disponível')}</span>${String(c.payment||'').toLowerCase()==='pendente'?`<button onclick="payClosedCommand(${c.id})">RECEBER</button> <button onclick="openCommandDocument(${c.id},'a4')">COMANDA A4 / PDF</button>`:`<button onclick="printCommand(${c.id},'conferencia')">IMPRIMIR CONFERÊNCIA</button> <button onclick="printCommand(${c.id},'paga')">IMPRIMIR COMPROVANTE</button> <button onclick="openCommandDocument(${c.id},'a4')">COMANDA A4 / PDF</button>`}`}</article>`};
   $('commandsOpenList').innerHTML=`<button type="button" class="command-card command-new" onclick="openNewCommandDialog()"><strong>＋ NOVA COMANDA</strong><span>Escolher cliente</span></button>`+opened.map(card).join('');
   $('commandsClosedList').innerHTML=closedToday.length?closedToday.map(commandCardHtml).join(''):'<div class="command-empty">Nenhuma conta finalizada hoje.</div>';
