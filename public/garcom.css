@@ -19,3 +19,33 @@
 .waiter-presentation strong{white-space:nowrap;font-size:12px}
 .waiter-add{width:36px;height:36px;min-width:36px;padding:0;border-radius:9px;background:#176b43;color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
 @media(max-width:360px){.products{grid-template-columns:minmax(0,1fr)}.waiter-product-photo{height:180px;min-height:180px}}
+
+
+/* Modernização aprovada — somente interface do App do Garçom */
+:root{--fire:#e65b1d;--gold:#f2b84b;--ink:#17231d;--deep:#101b16;--surface:#fff;--soft:#f4f6f2}
+body{background:linear-gradient(180deg,#111d17 0,#111d17 150px,#f3f5f1 150px);color:var(--ink)}
+header{background:var(--deep);padding:12px 16px;min-height:62px;box-shadow:0 5px 20px #0002}
+header small{display:none}header h1{font-size:19px;font-weight:750;letter-spacing:.2px}
+main{max-width:680px;margin:12px auto;padding:0 12px calc(28px + env(safe-area-inset-bottom))}
+.panel{border-radius:20px;padding:18px;margin-bottom:12px;box-shadow:0 8px 28px #17231d0b}
+#login{margin-top:24px;padding:24px 20px;border:1px solid #e7ece7}
+#login h2{font-size:23px;margin-bottom:18px}
+input{border-radius:13px;padding:15px;border-color:#d8e0d9;background:#fbfcfb}
+input:focus{outline:3px solid #e65b1d22;border-color:var(--fire)}
+button{border-radius:13px;min-height:44px;transition:transform .08s,filter .15s}button:active{transform:scale(.98)}
+.primary{background:linear-gradient(135deg,#176b43,#124c31);box-shadow:0 5px 14px #176b4326}
+.ghost{background:#e9eee9;color:#23372a}
+.waiter-brand{display:flex;justify-content:center;align-items:center;margin:4px 0 15px;padding:12px 10px;background:#111d17;border-radius:18px;overflow:hidden}
+.waiter-brand img{display:block;width:min(100%,250px);height:145px;object-fit:contain}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tab{background:#e5eae5;color:#294334;font-size:12px;font-weight:800;line-height:1.25;padding:12px 6px;min-height:62px}
+.tab.active{background:linear-gradient(135deg,#e65b1d,#b93813);color:#fff;box-shadow:0 5px 15px #d64c1b2c}
+.section-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.section-title h2{margin:0}.section-title .muted{margin:5px 0 0}.refresh-mini{width:44px;min-width:44px;padding:0;font-size:24px}
+.command-card{background:#fbfcfb;border:1px solid #e0e7e1;border-radius:15px;padding:12px;margin:8px 0;box-shadow:0 2px 6px #17231d05}
+.command-card b{font-size:16px}.command-card small{font-size:12px;line-height:1.4}.command-card button{background:#176b43;color:white;padding:10px 14px;min-width:62px}
+#detail h2{font-size:22px}#detail h3{font-size:16px;margin:18px 0 10px}.total{background:#17231d;color:#fff;border-radius:13px;padding:14px 16px;font-size:20px;text-align:right;margin-top:12px}
+.item-row{background:#f8faf8;border:1px solid #e5ebe5;border-radius:13px;padding:10px 12px!important;margin:7px 0;border-bottom:1px solid #e5ebe5!important}
+.item-row small{color:#176b43;font-weight:750}.item-row .danger{background:#a83222!important;border-radius:10px!important;min-width:72px!important;padding:8px!important;font-size:12px}
+.categories{padding:7px 0}.products{gap:8px}.waiter-product-card{border-radius:14px;padding:8px;box-shadow:0 3px 10px #17231d08}.waiter-product-photo{height:112px;min-height:112px;border-radius:10px}.waiter-product-info h3{font-size:14px}.waiter-presentation{grid-template-columns:minmax(0,1fr) auto 34px;gap:4px;font-size:11px}.waiter-presentation strong{font-size:11px}.waiter-add{width:34px;height:34px;min-width:34px;background:linear-gradient(135deg,#176b43,#124c31)}
+#requestClose{width:100%;margin-top:10px}#back{margin-bottom:12px}.ticket-toolbar{margin:12px 0}.sale-card{border-radius:15px}
+@media(max-width:380px){.waiter-brand img{height:118px;width:210px}.tab{font-size:10px}.panel{padding:14px}.command-card{gap:6px}.command-card button{padding:8px 10px}}
