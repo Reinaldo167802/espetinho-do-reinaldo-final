@@ -85,14 +85,12 @@ body:has(#app:not(.hidden)) .command-card button{min-width:100px;border-radius:3
 .item-delete{background:#8d2525;color:#fff;border-radius:8px;padding:9px 12px;font-size:12px;white-space:nowrap}
 .item-delete:disabled{opacity:.55;cursor:wait}
 
-#itemList .approved-item{display:grid!important;grid-template-columns:68px minmax(0,1fr) auto auto 20px;align-items:center;gap:10px;padding:12px!important;margin:9px 0;border:1px solid #51463c;border-radius:18px;background:#171412}
-.approved-photo{width:68px;height:68px;border:2px solid #6e4a29;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:32px;background:#211a15;overflow:hidden}
-#itemList .grouped-info{min-width:0;display:flex;flex-direction:column;gap:5px}
-#itemList .grouped-info strong{font-size:16px;line-height:1.25;overflow-wrap:normal;word-break:normal}
-#itemList .grouped-info small{font-size:13px;color:#d9b65c;white-space:nowrap}
-.approved-qty{display:flex;align-items:center;gap:6px;background:#211a15;border:1px solid #5d4a37;border-radius:12px;padding:4px}
-.approved-qty button{width:30px;height:34px;border-radius:9px;background:#35291d;color:#eab53c;border:1px solid #55412d;font-size:23px;line-height:1}
-.approved-qty b{min-width:20px;text-align:center;font-size:17px;color:#fff}
-.approved-total{font-size:15px;color:#e6a72c;white-space:nowrap}
-.approved-more{border:0;background:transparent;color:#fff;font-size:25px;padding:0;width:20px}
-@media(max-width:520px){#itemList .approved-item{grid-template-columns:52px minmax(0,1fr) auto;gap:7px;padding:10px!important}.approved-photo{width:52px;height:52px;font-size:25px}#itemList .grouped-info strong{font-size:14px}#itemList .grouped-info small{font-size:11px}.approved-qty{grid-column:3;grid-row:1;gap:2px;padding:2px}.approved-qty button{width:25px;height:30px;font-size:20px}.approved-qty b{min-width:18px;font-size:14px}.approved-total{grid-column:2;grid-row:2;font-size:13px}.approved-more{grid-column:3;grid-row:2;justify-self:end}}
+/* Pesquisa de produtos em janela/modal exclusiva, preservando a tela da comanda */
+.product-search-modal{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}
+.product-search-modal.hidden{display:none!important}
+.product-search-window{width:min(100%,720px);max-height:88vh;overflow:auto;background:#171412;border:2px solid #9a642e;border-radius:20px;padding:16px;box-shadow:0 15px 55px #000b}
+.product-search-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;color:#f4c24d;font-size:20px}
+.product-search-head button{width:40px;height:40px;border-radius:50%;background:#38291c;color:#fff;border:1px solid #8a5c2b;font-size:20px}
+.product-search-window .products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.product-search-window .waiter-product-card{min-width:0}
+@media(max-width:480px){.product-search-modal{padding:8px}.product-search-window{max-height:90vh;padding:12px;border-radius:16px}.product-search-head{font-size:18px}.product-search-window .products{grid-template-columns:1fr}}
