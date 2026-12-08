@@ -20,58 +20,13 @@
 .waiter-add{width:36px;height:36px;min-width:36px;padding:0;border-radius:9px;background:#176b43;color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
 @media(max-width:360px){.products{grid-template-columns:minmax(0,1fr)}.waiter-product-photo{height:180px;min-height:180px}}
 
-
-/* Login premium aprovado — apenas apresentação visual, sem alterar autenticação */
-body:has(#login:not(.hidden)){min-height:100vh;background:radial-gradient(ellipse at top,#263b30 0%,#14251e 48%,#0d1712 100%);color:#f7f4eb}
-body:has(#login:not(.hidden)) header{display:none}
-body:has(#login:not(.hidden)) main{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px 36px}
-.login-card{width:min(100%,420px);margin:0 auto;background:linear-gradient(160deg,#202f26,#15221b);border:1px solid #9e783d66;border-radius:22px;padding:26px 24px 24px;box-shadow:0 22px 65px #0007;color:#f8f4e9}
-.garcom-login-logo{display:block;width:min(100%,230px);height:auto;max-height:155px;object-fit:contain;margin:0 auto 18px;border-radius:10px}
-.login-brand{text-align:center;margin-bottom:24px}
-.login-brand>span{font-size:10px;letter-spacing:2px;color:#d9b56d;font-weight:800}
-.login-brand h2{font-size:25px;line-height:1.2;margin:8px 0;color:#fff8e9}
-.login-brand p{font-size:13px;color:#c4cfc5;margin:0}
-.login-section-title{font-size:14px;text-transform:uppercase;letter-spacing:1px;color:#d9b56d;margin:0 0 16px}
-.login-card label{font-size:13px;color:#e5e9e2;margin:16px 0}
-.login-card input{background:#0f1b14;color:#fff;border:1px solid #586b5c;border-radius:12px;min-height:52px;font-size:17px;margin-top:8px}
-.login-card input:focus{outline:2px solid #c69a4e;outline-offset:1px;border-color:#c69a4e}
-.login-card .primary{background:linear-gradient(100deg,#bd8c3d,#e0b768);color:#172119;min-height:52px;border-radius:12px;font-weight:900;letter-spacing:.5px;margin-top:18px}
-.login-card .msg{color:#ffb4a9}
-@media(max-width:420px){body:has(#login:not(.hidden)) main{padding:16px 12px}.login-card{padding:22px 18px;border-radius:18px}.garcom-login-logo{width:min(100%,205px);max-height:140px}.login-brand h2{font-size:23px}}
-
-
-/* Tela principal do garçom: visual aprovado em 08/12/2026. Apenas CSS/estrutura visual. */
-body:has(#app:not(.hidden)){background:#100d0b;color:#f8f5f0;background-image:radial-gradient(ellipse at top,#32170c 0%,#17100d 45%,#090909 100%)}
-body:has(#app:not(.hidden)) header{background:#120d0a;border-bottom:1px solid #7b351b}
-body:has(#app:not(.hidden)) main{max-width:980px;padding:14px 12px 35px}
-.garcom-home-head{display:grid;grid-template-columns:1fr auto;justify-items:center;gap:10px;background:linear-gradient(145deg,#1b1715,#090909);border:1px solid #8b4927;border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 5px 24px #0008}
-.garcom-home-logo{grid-column:1/-1;width:min(100%,360px);height:auto;max-height:180px;object-fit:contain;display:block}
-.garcom-home-user{grid-column:1/-1;text-align:center;color:#e8d4b5;font-size:13px}
-.garcom-home-user strong{display:block;color:#fff;font-size:17px}
-.garcom-home-user span{color:#b9a38b}
-.garcom-home-head #refresh{grid-column:2;grid-row:2;background:#29231e;color:#e9bd55;border:1px solid #8b6b2d;font-size:22px;min-width:48px;padding:8px}
-body:has(#app:not(.hidden)) .tabs{gap:9px;margin-bottom:14px}
-body:has(#app:not(.hidden)) .tab{min-height:76px;border-radius:15px;background:linear-gradient(145deg,#25211d,#171411);border:1px solid #4b4033;color:#eee4d3;font-weight:900;font-size:13px;box-shadow:0 4px 10px #0006}
-body:has(#app:not(.hidden)) .tab.active{background:linear-gradient(145deg,#f6b900,#d77800);border-color:#ffda36;color:#17100a}
-body:has(#app:not(.hidden)) .panel{background:linear-gradient(145deg,#211d1a,#100e0d);border:1px solid #8c4c2c;border-radius:18px;color:#f7f3ed;box-shadow:0 5px 22px #0008}
-body:has(#app:not(.hidden)) #orders h2{font-size:25px;color:#fff;margin-bottom:8px}
-body:has(#app:not(.hidden)) #orders h2:before{content:'☷';color:#f5bd25;margin-right:12px}
-body:has(#app:not(.hidden)) #orders>.muted{color:#b8aa9a;font-size:13px}
-body:has(#app:not(.hidden)) .command-card{display:grid;grid-template-columns: minmax(0,1fr) auto;gap:10px;background:linear-gradient(100deg,#24201d,#12100f);border:1px solid #6b6259;border-radius:15px;padding:12px;margin:10px 0;box-shadow:0 3px 9px #0006}
-body:has(#app:not(.hidden)) .command-card b{display:block;font-size:19px;color:#fff}
-body:has(#app:not(.hidden)) .command-card small{font-size:15px;color:#e0c16a;margin-top:5px}
-body:has(#app:not(.hidden)) .command-card button{background:linear-gradient(145deg,#16c52a,#087c19);color:white;border:1px solid #52f34e;border-radius:30px;font-size:15px;font-weight:900;padding:11px 17px;min-width:92px}
-body:has(#app:not(.hidden)) .muted{color:#b9aa99}
-@media(max-width:480px){.garcom-home-head{padding:12px}.garcom-home-logo{width:min(100%,270px);max-height:150px}body:has(#app:not(.hidden)) .tab{min-height:68px;padding:9px 5px;font-size:11px}body:has(#app:not(.hidden)) .command-card{padding:10px}body:has(#app:not(.hidden)) .command-card small{font-size:13px}body:has(#app:not(.hidden)) .command-card button{min-width:75px;padding:9px 12px;font-size:13px}}
-
-/* Refinamento da tela principal conforme referência visual aprovada em 08/12/2026 */
-body:has(#app:not(.hidden)) .tabs .tab:nth-child(1){background:linear-gradient(145deg,#11a92b,#08721a);border:2px solid #35e44e;color:#fff}
-body:has(#app:not(.hidden)) .tabs .tab:nth-child(2){background:linear-gradient(145deg,#ffc20b,#e58a00);border:2px solid #ffdc35;color:#16100a}
-body:has(#app:not(.hidden)) .tabs .tab:nth-child(3){background:linear-gradient(145deg,#087be8,#064cae);border:2px solid #269bff;color:#fff}
-body:has(#app:not(.hidden)) .tabs .tab.active{filter:brightness(1.08);box-shadow:0 0 0 2px #fff2,0 5px 16px #0008}
-body:has(#app:not(.hidden)) #orders{background:linear-gradient(145deg,#201c1a,#0b0a09);border:2px solid #87502e;border-radius:22px;padding:18px}
-body:has(#app:not(.hidden)) .command-card{grid-template-columns: minmax(0,1fr) auto;align-items:center;gap:12px;background:linear-gradient(100deg,#24201d,#100e0d);border:2px solid #655b53;border-radius:18px;padding:14px;margin:10px 0}
-body:has(#app:not(.hidden)) .command-card b{font-size:20px;line-height:1.2}
-body:has(#app:not(.hidden)) .command-card small{display:block;font-size:16px;line-height:1.35;color:#f0cf62;margin-top:5px}
-body:has(#app:not(.hidden)) .command-card button{min-width:100px;border-radius:30px;padding:12px 18px;font-size:16px}
-@media(max-width:480px){body:has(#app:not(.hidden)) #orders{padding:13px}body:has(#app:not(.hidden)) .command-card{padding:11px}body:has(#app:not(.hidden)) .command-card b{font-size:17px}body:has(#app:not(.hidden)) .command-card small{font-size:13px}body:has(#app:not(.hidden)) .command-card button{min-width:76px;padding:10px 12px;font-size:13px}}
+/* Atualização isolada: lista de itens lançados agrupados e cancelamento por quantidade */
+.waiter-launched-group{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 12px;margin:9px 0;border:1px solid #5b3923;border-radius:14px;background:linear-gradient(135deg,#171717,#24201c);color:#fff;box-shadow:0 3px 10px #0002}
+.waiter-launched-info{display:flex;flex-direction:column;gap:5px;min-width:0;overflow-wrap:anywhere}
+.waiter-launched-info strong{font-size:15px;line-height:1.25;color:#fff}
+.waiter-launched-info small{font-size:12px;color:#f2c36b}
+.waiter-launched-info b{font-size:13px;color:#f4d28c}
+.waiter-launched-qty{display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0}
+.waiter-launched-qty span{font-size:11px;color:#c8c8c8}
+.waiter-launched-qty strong{font-size:22px;color:#ffd166;min-width:32px;text-align:center}
+.waiter-cancel-menu{border:1px solid #b93a31;background:#7e211b;color:#fff;border-radius:9px;padding:8px 10px;font-size:12px;font-weight:800;min-height:38px}
