@@ -1154,37 +1154,27 @@ app.delete('/api/garcom/commands/:id/items/:itemId',waiterAuth,async(req,res)=>{
   if(command.status!=='aberta')return res.status(400).json({error:'Só é possível excluir produtos de comandas abertas.'});
   const item=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
   if(!item)return res.status(404).json({error:'Este produto não pertence a esta comanda ou já foi excluído.'});
-  const currentQty=Number(item.qty||0);
-  const requested=Number(req.body?.qty);
+  const currentQty=Number(item.qty||0), requested=Number(req.body?.qty);
   const removeQty=(req.body?.qty===undefined||req.body?.qty===null||req.body?.qty==='')?currentQty:requested;
   if(!Number.isFinite(removeQty)||removeQty<=0||removeQty>currentQty+0.000001)return res.status(400).json({error:'Informe uma quantidade válida para cancelar.'});
-  const fullRemoval=removeQty>=currentQty-0.000001;
-  const ratio=fullRemoval?1:removeQty/currentQty;
+  const fullRemoval=removeQty>=currentQty-0.000001, ratio=fullRemoval?1:removeQty/currentQty;
   const refundStock=Number(item.stock_qty||0)*ratio;
-  if(item.stock_deducted===true||item.stock_deducted===1){await restoreSaleInventory(Number(item.product_id),refundStock,item.stock_unit||'un','command',Number(item.id),'Devolução por cancelamento parcial/total do item da comanda '+command.number);}
-  if(fullRemoval){
-   await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
-  }else{
-   const newQty=Math.round((currentQty-removeQty)*10000)/10000;
-   const newTotal=Math.round((Number(item.total||0)*(1-ratio))*100)/100;
-   const newStockQty=Math.max(0,Number(item.stock_qty||0)-refundStock);
-   await run('UPDATE command_items SET qty='+(isPg?'$1':'?')+',total='+(isPg?'$2':'?')+',stock_qty='+(isPg?'$3':'?')+' WHERE id='+(isPg?'$4':'?')+' AND command_id='+(isPg?'$5':'?'),[newQty,newTotal,newStockQty,itemId,commandId]);
+  if(item.stock_deducted===true||item.stock_deducted===1){
+   if(fullRemoval){await restoreSaleInventory(Number(item.product_id),Number(item.stock_qty||0),item.stock_unit||'un','command',Number(item.id),'Devolução por exclusão do item da comanda '+command.number);}
+   else{
+    const movements=await q('SELECT * FROM recipe_stock_movements WHERE source_type=? AND source_item_id=? AND reversed=0 ORDER BY id',[ 'command', itemId ]);
+    for(const m of movements){const amount=Number(m.quantity||0)*ratio;if(amount>0)await changeStock(Number(m.ingredient_id),amount,m.unit,'Devolução parcial de estoque — comanda '+command.number);const left=Math.max(0,Number(m.quantity||0)-amount);await run('UPDATE recipe_stock_movements SET quantity='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[left,m.id]);}
+   }
   }
+  if(fullRemoval)await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
+  else{const newQty=Math.round((currentQty-removeQty)*10000)/10000,newTotal=Math.round((Number(item.total||0)*(1-ratio))*100)/100,newStockQty=Math.max(0,Number(item.stock_qty||0)-refundStock);await run('UPDATE command_items SET qty='+(isPg?'$1':'?')+',total='+(isPg?'$2':'?')+',stock_qty='+(isPg?'$3':'?')+' WHERE id='+(isPg?'$4':'?')+' AND command_id='+(isPg?'$5':'?'),[newQty,newTotal,newStockQty,itemId,commandId]);}
   const remaining=await q('SELECT id FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
-  if(remaining.length===0){
-   await run('DELETE FROM commands WHERE id='+(isPg?'$1':'?')+' AND status=\'aberta\'',[commandId]);
-   return res.json({ok:true,message:'Último produto excluído. A comanda vazia foi removida automaticamente.',command:null,items:[],commandDeleted:true});
-  }
-  const sumRows=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);
-  const total=Math.round(Number(sumRows[0]?.total||0)*100)/100;
+  if(!remaining.length){await run('DELETE FROM commands WHERE id='+(isPg?'$1':'?')+' AND status='+(isPg?'$2':'?'),[commandId,'aberta']);return res.json({ok:true,message:'Último produto excluído. A comanda vazia foi removida automaticamente.',command:null,items:[],commandDeleted:true});}
+  const sumRows=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]),total=Math.round(Number(sumRows[0]?.total||0)*100)/100;
   await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[total,commandId]);
-  const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);
-  const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
+  const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]),items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
   res.json({ok:true,message:fullRemoval?'Produto excluído, estoque devolvido e total recalculado.':'Quantidade cancelada, estoque devolvido proporcionalmente e total recalculado.',command:updated,items,commandDeleted:false});
- }catch(e){
-  console.error('Erro ao excluir item da comanda pelo garçom:',e);
-  res.status(500).json({error:e.message||'Não foi possível excluir o produto da comanda.'});
- }
+ }catch(e){console.error('Erro ao excluir item da comanda pelo garçom:',e);res.status(500).json({error:e.message||'Não foi possível excluir o produto da comanda.'});}
 });
 app.post('/api/garcom/commands/:id/solicitar-fechamento',waiterAuth,async(req,res)=>{try{const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);if(!c)return res.status(404).json({error:'Comanda não encontrada.'});if(c.status!=='aberta')return res.status(409).json({error:'Esta comanda não está aberta.'});await run('UPDATE commands SET close_requested_at=CURRENT_TIMESTAMP WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,message:'Fechamento solicitado. Chame o responsável pelo caixa.'});}catch(e){res.status(500).json({error:'Não foi possível solicitar o fechamento.'});}});
 
