@@ -1154,11 +1154,24 @@ app.delete('/api/garcom/commands/:id/items/:itemId',waiterAuth,async(req,res)=>{
   if(command.status!=='aberta')return res.status(400).json({error:'Só é possível excluir produtos de comandas abertas.'});
   const item=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
   if(!item)return res.status(404).json({error:'Este produto não pertence a esta comanda ou já foi excluído.'});
-  if(item.stock_deducted===true||item.stock_deducted===1){await restoreSaleInventory(Number(item.product_id),Number(item.stock_qty||0),item.stock_unit||'un','command',Number(item.id),'Devolução por exclusão do item da comanda '+command.number);}
-  await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
+  const currentQty=Number(item.qty||0);
+  const requested=Number(req.body?.qty);
+  const removeQty=(req.body?.qty===undefined||req.body?.qty===null||req.body?.qty==='')?currentQty:requested;
+  if(!Number.isFinite(removeQty)||removeQty<=0||removeQty>currentQty+0.000001)return res.status(400).json({error:'Informe uma quantidade válida para cancelar.'});
+  const fullRemoval=removeQty>=currentQty-0.000001;
+  const ratio=fullRemoval?1:removeQty/currentQty;
+  const refundStock=Number(item.stock_qty||0)*ratio;
+  if(item.stock_deducted===true||item.stock_deducted===1){await restoreSaleInventory(Number(item.product_id),refundStock,item.stock_unit||'un','command',Number(item.id),'Devolução por cancelamento parcial/total do item da comanda '+command.number);}
+  if(fullRemoval){
+   await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
+  }else{
+   const newQty=Math.round((currentQty-removeQty)*10000)/10000;
+   const newTotal=Math.round((Number(item.total||0)*(1-ratio))*100)/100;
+   const newStockQty=Math.max(0,Number(item.stock_qty||0)-refundStock);
+   await run('UPDATE command_items SET qty='+(isPg?'$1':'?')+',total='+(isPg?'$2':'?')+',stock_qty='+(isPg?'$3':'?')+' WHERE id='+(isPg?'$4':'?')+' AND command_id='+(isPg?'$5':'?'),[newQty,newTotal,newStockQty,itemId,commandId]);
+  }
   const remaining=await q('SELECT id FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
   if(remaining.length===0){
-   // A comanda ainda está aberta e ficou sem produtos: remove o registro vazio automaticamente.
    await run('DELETE FROM commands WHERE id='+(isPg?'$1':'?')+' AND status=\'aberta\'',[commandId]);
    return res.json({ok:true,message:'Último produto excluído. A comanda vazia foi removida automaticamente.',command:null,items:[],commandDeleted:true});
   }
@@ -1167,7 +1180,7 @@ app.delete('/api/garcom/commands/:id/items/:itemId',waiterAuth,async(req,res)=>{
   await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[total,commandId]);
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);
   const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
-  res.json({ok:true,message:'Produto excluído, estoque devolvido e total recalculado.',command:updated,items,commandDeleted:false});
+  res.json({ok:true,message:fullRemoval?'Produto excluído, estoque devolvido e total recalculado.':'Quantidade cancelada, estoque devolvido proporcionalmente e total recalculado.',command:updated,items,commandDeleted:false});
  }catch(e){
   console.error('Erro ao excluir item da comanda pelo garçom:',e);
   res.status(500).json({error:e.message||'Não foi possível excluir o produto da comanda.'});
