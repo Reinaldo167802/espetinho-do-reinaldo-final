@@ -14,8 +14,9 @@
   <button id="logout" class="ghost hidden" type="button">SAIR</button>
 </header>
 <main>
-  <section id="login" class="panel">
-    <h2>Acesso do garçom</h2>
+  <section id="login" class="panel login-panel">
+    <div class="login-brand"><img src="/logo-espetinho-reinaldo.png" alt="Logo oficial Espetinho do Reinaldo"><div class="login-brand-title">Painel do <span>Garçom</span></div></div>
+    <div class="login-card-heading"><span class="login-lock" aria-hidden="true">🔒</span><div><h2>Acesso do Garçom</h2><p>Informe seus dados para entrar no sistema</p></div></div>
     <label>Número do garçom<input id="number" value="01" autocomplete="username" inputmode="numeric"></label>
     <label>PIN<input id="pin" type="password" inputmode="numeric" autocomplete="current-password"></label>
     <button id="loginBtn" class="primary" type="button">ENTRAR</button>
@@ -23,7 +24,11 @@
   </section>
 
   <section id="app" class="hidden">
-    <div class="waiter-brand"><img src="/logo-espetinho-reinaldo.png" alt="Espetinho do Reinaldo"></div>
+    <div class="welcome">
+      <div><strong>Olá, <span id="who">Garçom</span></strong><span>Atendimento e retirada de fichas</span></div>
+      <button id="refresh" class="ghost" type="button">ATUALIZAR</button>
+    </div>
+
     <nav class="tabs" aria-label="Menu do garçom">
       <button class="tab active" data-tab="orders" type="button">COMANDAS</button>
       <button class="tab" data-tab="new" type="button">NOVA COMANDA</button>
@@ -31,7 +36,8 @@
     </nav>
 
     <section id="orders" class="panel tabbody">
-      <div class="section-title"><div><h2>Comandas abertas</h2><p class="muted">Selecione para continuar o atendimento.</p></div><button id="refresh" class="ghost refresh-mini" type="button" aria-label="Atualizar comandas">↻</button></div>
+      <h2>Comandas abertas</h2>
+      <p class="muted">Selecione uma comanda para lançar produtos e acompanhar o atendimento.</p>
       <div id="commandList"><p class="muted">Carregando comandas...</p></div>
     </section>
 
