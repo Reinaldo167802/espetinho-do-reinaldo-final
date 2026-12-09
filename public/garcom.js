@@ -7,9 +7,7 @@
 function parseOpts(p){try{return Array.isArray(p.sale_options)?p.sale_options:JSON.parse(p.sale_options||'[]')}catch{return []}}function normalizeSearch(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim()}
 function renderProducts(){
  if(!$('products'))return;
- const cats=['Todas',...new Set(products.map(p=>p.category||'Outros'))];
- $('categories').innerHTML=`<select id="categoryFilter" aria-label="Filtrar categoria" style="width:100%;padding:12px;border:1px solid #d1d5db;border-radius:10px;background:#fff"><option value="Todas">Todas as categorias</option>${cats.filter(c=>c!=='Todas').map(c=>`<option value="${esc(c)}" ${category===c?'selected':''}>${esc(c)}</option>`).join('')}</select>`;
- $('categoryFilter').onchange=e=>{category=e.target.value;renderProducts()};
+ $('categories').innerHTML='';category='Todas';
  let dropdown=$('productSearchDropdown');
  if(!dropdown){dropdown=document.createElement('div');dropdown.id='productSearchDropdown';dropdown.className='product-search-dropdown hidden';$('search').closest('label').insertAdjacentElement('afterend',dropdown);}
  const term=normalizeSearch($('search').value);
@@ -18,7 +16,7 @@ function renderProducts(){
  $('cart').innerHTML='';
  $('sendItems').disabled=true;
  if(!term){dropdown.innerHTML='';dropdown.classList.add('hidden');return;}
- const rows=products.filter(p=>(category==='Todas'||(p.category||'Outros')===category)&&[p.name,p.brand,p.internal_code,p.barcode,p.description].some(v=>normalizeSearch(v).includes(term)));
+ const rows=products.filter(p=>[p.name,p.brand,p.internal_code,p.barcode,p.description].some(v=>normalizeSearch(v).includes(term)));
  const entries=[];
  rows.forEach(p=>{const opts=parseOpts(p);const choices=opts.length?opts:[{key:'',label:'Unidade',price:Number(p.price||0)}];choices.forEach(o=>entries.push({p,o}));});
  dropdown.innerHTML=entries.map(({p,o})=>`<button type="button" class="product-search-result" onclick="window.addWaiterPresentation(${p.id},'${String(o.key||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')"><span>${esc(p.name)}${o.label&&o.label!=='Unidade'?' — '+esc(o.label):''}</span><strong>${money(o.price)}</strong></button>`).join('')||'<div class="product-search-empty">Nenhum produto encontrado.</div>';
