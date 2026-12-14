@@ -250,15 +250,6 @@ async function loadCash(options={}){
 async function addCash(){await api('/api/admin/cash',{method:'POST',body:JSON.stringify({type:$('ct').value,description:$('cd').value,value:$('cv').value,payment:$('cp').value})});$('cd').value='';$('cv').value='';loadCash()}
 
 let reportSalesCache=[];
-let reportAllProductsCache=[];
-function renderAllProductsReport(){
- const selected=$('reportsAllProductsCategory')?.value||'';
- const filtered=reportAllProductsCache.filter(x=>!selected||String(x.category||'Outros')===selected);
- const target=$('reportsAllProducts');
- if(!target)return;
- target.innerHTML=filtered.length?'<div class="table"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade vendida</th><th>Faturamento</th></tr></thead><tbody>'+filtered.map(x=>`<tr><td>${safe(x.name)}</td><td>${safe(x.category||'Outros')}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada para esta categoria no período selecionado.</p>';
-}
-document.addEventListener('change',e=>{if(e.target?.id==='reportsAllProductsCategory')renderAllProductsReport();});
 const reportFolderTitles={billing:'FATURAMENTO',period:'VENDAS POR PERÍODO',quantity:'PRODUTOS MAIS VENDIDOS',revenue:'PRODUTOS POR FATURAMENTO',allproducts:'TODOS OS PRODUTOS',categories:'VENDAS POR CATEGORIA'};
 function openReportFolder(key){
  const title=reportFolderTitles[key];if(!title)return;
@@ -290,7 +281,7 @@ th{background:var(--navy);color:#fff;font-size:12px;text-transform:uppercase;let
 th,td{border:1px solid var(--line);padding:11px 12px;text-align:left}tbody tr:nth-child(even){background:#f7f9fc}
 @media(max-width:760px){body{padding:14px}.cash-kpis,.cash-methods{grid-template-columns:1fr 1fr}main{padding:14px}.cash-card strong{font-size:20px}}
 @media print{body{margin:0;padding:0;background:#fff}.actions{display:none}main{box-shadow:none;border:0;padding:0}.cash-card,.cash-method{break-inside:avoid}button{display:none}}
-</style></head><body><div class="report-wrap"><div class="actions"><button onclick="window.print()">IMPRIMIR / SALVAR PDF</button><button onclick="exportExcel()">BAIXAR EXCEL</button></div><h1>ESPETINHO DO REINALDO</h1><h2>${safeTitle}</h2><p class="report-period">Período: ${from} até ${to}</p><main>${html}</main></div><script>function exportExcel(){const tables=[...document.querySelectorAll('table')];if(!tables.length){alert('Este relatório não possui tabela para exportar.');return;}let csv='\uFEFF';tables.forEach((t,i)=>{if(i)csv+='\\r\\n';[...t.rows].forEach(r=>{csv+=[...r.cells].map(c=>'"'+c.innerText.replace(/"/g,'""')+'"').join(';')+'\\r\\n';});});const blob=new Blob([csv],{type:'application/vnd.ms-excel;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Relatorio_${key}_${from}_${to}.xls';a.click();URL.revokeObjectURL(a.href);}</script></body></html>`);
+</style></head><body><div class="report-wrap"><div class="actions"><button onclick="window.print()">IMPRIMIR / SALVAR PDF</button><button onclick="exportExcel()">BAIXAR EXCEL</button></div><h1>ESPETINHO DO REINALDO</h1><h2>${safeTitle}</h2><p class="report-period">Período: ${from} até ${to}</p><main>${html}</main></div><script>document.addEventListener('change',e=>{if(e.target&&e.target.id==='reportsAllProductsCategory'){const v=e.target.value;document.querySelectorAll('#allProductsTable tbody tr').forEach(r=>r.hidden=!!v&&r.dataset.category!==v);}});function exportExcel(){const tables=[...document.querySelectorAll('table')];if(!tables.length){alert('Este relatório não possui tabela para exportar.');return;}let csv='\uFEFF';tables.forEach((t,i)=>{if(i)csv+='\\r\\n';[...t.rows].forEach(r=>{csv+=[...r.cells].map(c=>'"'+c.innerText.replace(/"/g,'""')+'"').join(';')+'\\r\\n';});});const blob=new Blob([csv],{type:'application/vnd.ms-excel;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Relatorio_${key}_${from}_${to}.xls';a.click();URL.revokeObjectURL(a.href);}</script></body></html>`);
  w.document.close();
 }
 function closeReportFolder(){
@@ -322,17 +313,9 @@ async function loadReports(){
   $('reportsPayments').innerHTML=Object.entries(labels).map(([k,label])=>`<div class="cash-method"><span>${label}</span><strong>${fmt(d.payments?.[k])}</strong></div>`).join('')+`<div class="cash-method"><span>Fiado recebido no período</span><strong>${fmt(d.fiadoReceived)}</strong></div>`;
   const rows=(arr)=>arr?.length?'<div class="table"><table><thead><tr><th>Produto</th><th>Quantidade</th><th>Faturamento</th></tr></thead><tbody>'+arr.map(x=>`<tr><td>${safe(x.name)}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada no período.</p>';
   $('reportsQuantity').innerHTML=rows(d.topQuantity);$('reportsRevenue').innerHTML=rows(d.topRevenue);
-   const fullRows=(arr)=>arr?.length?'<div class="table"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade vendida</th><th>Faturamento</th></tr></thead><tbody>'+arr.map(x=>`<tr><td>${safe(x.name)}</td><td>${safe(x.category||'Outros')}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada no período.</p>';
+   const fullRows=(arr)=>{if(!arr?.length)return '<p class="muted">Nenhuma venda encontrada no período.</p>';const cats=[...new Set(arr.map(x=>String(x.category||'Outros')))].sort((a,b)=>a.localeCompare(b,'pt-BR'));return '<div class="allproducts-filter"><label for="reportsAllProductsCategory">Filtrar por categoria</label> <select id="reportsAllProductsCategory"><option value="">Todas as categorias</option>'+cats.map(c=>`<option value="${safe(c)}">${safe(c)}</option>`).join('')+'</select></div><div class="table"><table id="allProductsTable"><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade vendida</th><th>Faturamento</th></tr></thead><tbody>'+arr.map(x=>{const cat=String(x.category||'Outros');return `<tr data-category="${safe(cat)}"><td>${safe(x.name)}</td><td>${safe(cat)}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`}).join('')+'</tbody></table></div>';};
    const categoryRows=(arr)=>arr?.length?'<div class="table"><table><thead><tr><th>Categoria</th><th>Produtos vendidos</th><th>Quantidade total</th><th>Faturamento</th></tr></thead><tbody>'+arr.map(x=>`<tr><td>${safe(x.category)}</td><td>${Number(x.products||0).toLocaleString('pt-BR')}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada no período.</p>';
-   reportAllProductsCache=Array.isArray(d.allProducts)?d.allProducts:[];
-   const categoryFilter=$('reportsAllProductsCategory');
-   if(categoryFilter){
-     const current=categoryFilter.value;
-     const categories=[...new Set(reportAllProductsCache.map(x=>String(x.category||'Outros')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-     categoryFilter.innerHTML='<option value="">Todas as categorias</option>'+categories.map(c=>`<option value="${safe(c)}">${safe(c)}</option>`).join('');
-     if(categories.includes(current))categoryFilter.value=current;
-   }
-   renderAllProductsReport();
+   if($('reportsAllProducts'))$('reportsAllProducts').innerHTML=fullRows(d.allProducts);
    if($('reportsCategories'))$('reportsCategories').innerHTML=categoryRows(d.categories);
   $('reportsWeekdays').innerHTML=(d.weekdays||[]).map(x=>`<div><b>${safe(x.day)}</b><br>${fmt(x.revenue)} <small>· ${Number(x.count)||0} venda(s)</small></div>`).join('')||'<p class="muted">Sem vendas no período.</p>';
   $('reportsProfitNote').textContent=`Lucro bruto estimado: faturamento dos produtos menos o custo atualmente cadastrado. ${Number(d.itemsWithoutCost)||0} item(ns) vendido(s) não possuem custo cadastrado e não entram no cálculo do lucro. Não inclui despesas fixas, taxas de cartão ou outros custos operacionais.`;
