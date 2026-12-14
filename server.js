@@ -29,7 +29,7 @@ function initSqlite(){
  CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT,customer_name TEXT NOT NULL,phone TEXT DEFAULT '',type TEXT NOT NULL DEFAULT 'balcao',address TEXT DEFAULT '',payment TEXT DEFAULT '',notes TEXT DEFAULT '',status TEXT NOT NULL DEFAULT 'novo',total REAL NOT NULL DEFAULT 0,command_no TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS order_items(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty REAL NOT NULL,unit_price REAL NOT NULL,total REAL NOT NULL);
  CREATE TABLE IF NOT EXISTS cash(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT NOT NULL,description TEXT NOT NULL,value REAL NOT NULL,payment TEXT DEFAULT '',order_id INTEGER,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
- CREATE TABLE IF NOT EXISTS commands(id INTEGER PRIMARY KEY AUTOINCREMENT,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total REAL DEFAULT 0,delivery_fee REAL NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,closed_at TEXT);
+ CREATE TABLE IF NOT EXISTS commands(id INTEGER PRIMARY KEY AUTOINCREMENT,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total REAL DEFAULT 0,delivery_fee REAL NOT NULL DEFAULT 0,original_total REAL NOT NULL DEFAULT 0,discount_type TEXT DEFAULT '',discount_value REAL NOT NULL DEFAULT 0,discount_amount REAL NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,closed_at TEXT);
  CREATE TABLE IF NOT EXISTS command_items(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty REAL NOT NULL,unit_price REAL NOT NULL,total REAL NOT NULL);
  CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT DEFAULT '',address TEXT DEFAULT '',credit_limit REAL NOT NULL DEFAULT 0,fiado_authorized INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,notes TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS fiado_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER NOT NULL,customer TEXT NOT NULL,amount REAL NOT NULL,payment TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -61,6 +61,7 @@ function initSqlite(){
  const commandCols=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['sale_label',"TEXT DEFAULT ''"],['stock_qty','REAL DEFAULT 0'],['stock_unit',"TEXT DEFAULT 'un'"],['stock_deducted','INTEGER NOT NULL DEFAULT 0']])if(!commandCols.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
  if(!commandCols.includes('kitchen_printed'))db.exec('ALTER TABLE command_items ADD COLUMN kitchen_printed INTEGER NOT NULL DEFAULT 0');
  const cmdCols2=db.prepare('PRAGMA table_info(commands)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TEXT'],['delivery_fee','REAL NOT NULL DEFAULT 0']])if(!cmdCols2.includes(col))db.exec(`ALTER TABLE commands ADD COLUMN ${col} ${def}`);
+ const cmdDiscountCols=db.prepare('PRAGMA table_info(commands)').all().map(c=>c.name);for(const [col,def] of [['original_total','REAL NOT NULL DEFAULT 0'],['discount_type',"TEXT DEFAULT ''"],['discount_value','REAL NOT NULL DEFAULT 0'],['discount_amount','REAL NOT NULL DEFAULT 0']])if(!cmdDiscountCols.includes(col))db.exec(`ALTER TABLE commands ADD COLUMN ${col} ${def}`);
  const itemCols2=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['notes',"TEXT DEFAULT ''"]])if(!itemCols2.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
  const orderStockCols=db.prepare('PRAGMA table_info(orders)').all().map(c=>c.name);if(!orderStockCols.includes('stock_deducted'))db.exec('ALTER TABLE orders ADD COLUMN stock_deducted INTEGER NOT NULL DEFAULT 0');
  // Migração segura: bancos antigos podem ter fiado_payments sem a coluna customer.
@@ -80,7 +81,7 @@ async function initPg(){
  CREATE TABLE IF NOT EXISTS orders(id SERIAL PRIMARY KEY,customer_name TEXT NOT NULL,phone TEXT DEFAULT '',type TEXT NOT NULL DEFAULT 'balcao',address TEXT DEFAULT '',payment TEXT DEFAULT '',notes TEXT DEFAULT '',status TEXT NOT NULL DEFAULT 'novo',total NUMERIC(12,2) NOT NULL DEFAULT 0,command_no TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS order_items(id SERIAL PRIMARY KEY,order_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty NUMERIC(12,2) NOT NULL,unit_price NUMERIC(12,2) NOT NULL,total NUMERIC(12,2) NOT NULL);
  CREATE TABLE IF NOT EXISTS cash(id SERIAL PRIMARY KEY,type TEXT NOT NULL,description TEXT NOT NULL,value NUMERIC(12,2) NOT NULL,payment TEXT DEFAULT '',order_id INTEGER,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
- CREATE TABLE IF NOT EXISTS commands(id SERIAL PRIMARY KEY,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total NUMERIC(12,2) DEFAULT 0,delivery_fee NUMERIC(12,2) NOT NULL DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,closed_at TIMESTAMP);
+ CREATE TABLE IF NOT EXISTS commands(id SERIAL PRIMARY KEY,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total NUMERIC(12,2) DEFAULT 0,delivery_fee NUMERIC(12,2) NOT NULL DEFAULT 0,original_total NUMERIC(12,2) NOT NULL DEFAULT 0,discount_type TEXT DEFAULT '',discount_value NUMERIC(12,2) NOT NULL DEFAULT 0,discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,closed_at TIMESTAMP);
  CREATE TABLE IF NOT EXISTS command_items(id SERIAL PRIMARY KEY,command_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty NUMERIC(12,2) NOT NULL,unit_price NUMERIC(12,2) NOT NULL,total NUMERIC(12,2) NOT NULL);
  CREATE TABLE IF NOT EXISTS customers(id SERIAL PRIMARY KEY,name TEXT NOT NULL,phone TEXT DEFAULT '',address TEXT DEFAULT '',credit_limit NUMERIC(12,2) NOT NULL DEFAULT 0,fiado_authorized BOOLEAN NOT NULL DEFAULT FALSE,active BOOLEAN NOT NULL DEFAULT TRUE,notes TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS fiado_payments(id SERIAL PRIMARY KEY,command_id INTEGER NOT NULL,customer TEXT NOT NULL,amount NUMERIC(12,2) NOT NULL,payment TEXT NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
@@ -94,6 +95,7 @@ async function initPg(){
  for(const col of ['fantasy_name','state_registration','state_registration_subst','tax_regime','phone','email','street','number','complement','district','city','city_code','state','zip_code','country','country_code'])await db.query(`ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS ${col} TEXT DEFAULT ''`);
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoices(id SERIAL PRIMARY KEY,access_key TEXT UNIQUE NOT NULL,invoice_number TEXT DEFAULT '',series TEXT DEFAULT '',supplier_name TEXT DEFAULT '',supplier_cnpj TEXT DEFAULT '',issue_date TEXT DEFAULT '',total NUMERIC(12,2) NOT NULL DEFAULT 0,xml_content TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("ALTER TABLE command_payments ADD COLUMN IF NOT EXISTS customer TEXT DEFAULT ''");
+ for(const [col,def] of [['original_total','NUMERIC(12,2) NOT NULL DEFAULT 0'],['discount_type',"TEXT DEFAULT ''"],['discount_value','NUMERIC(12,2) NOT NULL DEFAULT 0'],['discount_amount','NUMERIC(12,2) NOT NULL DEFAULT 0']])await db.query(`ALTER TABLE commands ADD COLUMN IF NOT EXISTS ${col} ${def}`);
  await db.query("ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS xml_content TEXT DEFAULT ''");
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty NUMERIC(12,4) DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price NUMERIC(12,4) DEFAULT 0,line_total NUMERIC(12,2) DEFAULT 0,stock_qty NUMERIC(12,4) DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("CREATE TABLE IF NOT EXISTS inventory_movements(id SERIAL PRIMARY KEY,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity NUMERIC(12,4) NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total NUMERIC(12,2) DEFAULT 0,description TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
@@ -388,7 +390,7 @@ app.post('/api/admin/print/command/:id',auth,async(req,res)=>{try{
  let payments=await q('SELECT payment,amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
  if(!payments.length&&c.payment)payments=[{payment:c.payment,amount:Number(c.total||0),customer:c.customer||''}];
  const stage=String(req.body.stage||'conferencia');
- const deliveryFee=Number(c.delivery_fee||0);const basePayload={title:stage==='paga'?'COMPROVANTE DE VENDA':'CONFERÊNCIA DE CONTA',stage,command:c.number,customer:c.customer||'',items:groupCommandPrintItems(items),subtotal:Math.max(0,Number(c.total||0)-deliveryFee),delivery_fee:deliveryFee,total:Number(c.total||0),payment:c.payment||'Pendente',payments,created_at:c.closed_at||c.created_at};
+ const deliveryFee=Number(c.delivery_fee||0);const basePayload={title:stage==='paga'?'COMPROVANTE DE VENDA':'CONFERÊNCIA DE CONTA',stage,command:c.number,customer:c.customer||'',items:groupCommandPrintItems(items),subtotal:Math.max(0,Number(c.original_total||c.total||0)-deliveryFee),delivery_fee:deliveryFee,original_total:Number(c.original_total||c.total||0),discount_type:c.discount_type||'',discount_value:Number(c.discount_value||0),discount_amount:Number(c.discount_amount||0),total:Number(c.total||0),payment:c.payment||'Pendente',payments,notes:Number(c.discount_amount||0)>0?('Valor original: R$ '+Number(c.original_total||0).toFixed(2)+' | Desconto: R$ '+Number(c.discount_amount||0).toFixed(2)+' | Total final: R$ '+Number(c.total||0).toFixed(2)):'',created_at:c.closed_at||c.created_at};
  const key='command-'+(stage==='paga'?'receipt':'bill')+'-'+id+'-'+Date.now();
  await enqueuePrint(key,stage==='paga'?'receipt':'bill',basePayload);
  let individualCount=0;
@@ -1342,12 +1344,13 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
   if(!c)return res.status(404).json({error:'Comanda não encontrada'});
   if(c.status==='fechada')return res.status(400).json({error:'Esta comanda já foi fechada'});
-  const totalCents=Math.round(Number(c.total||0)*100);
-  if(totalCents<=0)return res.status(400).json({error:'Lance pelo menos um produto antes de fechar a comanda'});
+  const originalCents=Math.round(Number(c.total||0)*100);
+  if(originalCents<=0)return res.status(400).json({error:'Lance pelo menos um produto antes de fechar a comanda'});
+  const discount=req.body.discount&&typeof req.body.discount==='object'?req.body.discount:{type:'percent',value:0};const discountType=String(discount.type||'percent');const discountValue=Number(discount.value||0);if(!['percent','value'].includes(discountType)||!Number.isFinite(discountValue)||discountValue<0||(discountType==='percent'&&discountValue>100))return res.status(400).json({error:'Desconto inválido.'});const discountCents=discountType==='percent'?Math.round(originalCents*discountValue/100):Math.round(discountValue*100);if(discountCents>=originalCents)return res.status(400).json({error:'O desconto precisa ser menor que o total da comanda para manter um valor final positivo.'});const totalCents=originalCents-discountCents;const finalTotal=totalCents/100;
   const methods=['pix','dinheiro','debito','credito','fiado'];
   const pendingOnly=!Array.isArray(req.body.payments)&&(!req.body.payment||String(req.body.payment).trim().toLowerCase()==='pendente');
   let payments=Array.isArray(req.body.payments)?req.body.payments:null;
-  if(!payments){const legacy=String(req.body.payment||'pendente').trim().toLowerCase();payments=legacy==='pendente'?[]:[{payment:legacy,amount:Number(c.total)}];}
+  if(!payments){const legacy=String(req.body.payment||'pendente').trim().toLowerCase();payments=legacy==='pendente'?[]:[{payment:legacy,amount:finalTotal}];}
   const normalized=[];
   for(const row of payments){
    const method=String(row?.payment||row?.method||'').trim().toLowerCase();
@@ -1382,7 +1385,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   try{await ensureCommandItemsInventoryAvailable(pendingStockItems)}catch(e){return res.status(409).json({error:e.message})}
   for(const item of pendingStockItems){await applySaleInventory(Number(item.product_id),Number(item.qty||1),Number(item.stock_qty||0),item.stock_unit||'un','command',Number(item.id),'Venda comanda '+c.number+' — '+(item.sale_label||item.name));await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[item.id]);}
   const summary=pendingOnly?'pendente':(normalized.length===1?normalized[0].payment:'misto');
-  const changed=await run('UPDATE commands SET status='+(isPg?'$1':'?')+',payment='+(isPg?'$2':'?')+',closed_at='+(isPg?'CURRENT_TIMESTAMP':"datetime('now','-3 hours')")+' WHERE id='+(isPg?'$3':'?')+" AND status='aberta'",['fechada',summary,id]);
+  const changed=await run('UPDATE commands SET status='+(isPg?'$1':'?')+',payment='+(isPg?'$2':'?')+',total='+(isPg?'$3':'?')+',original_total='+(isPg?'$4':'?')+',discount_type='+(isPg?'$5':'?')+',discount_value='+(isPg?'$6':'?')+',discount_amount='+(isPg?'$7':'?')+',closed_at='+(isPg?'CURRENT_TIMESTAMP':"datetime('now','-3 hours')")+' WHERE id='+(isPg?'$8':'?')+" AND status='aberta'",['fechada',summary,finalTotal,originalCents/100,discountCents>0?discountType:'',discountCents>0?discountValue:0,discountCents/100,id]);
   if(!changed.changes)return res.status(409).json({error:'Esta comanda já foi finalizada. Atualize a tela.'});
   for(const part of normalized){
    await run('INSERT INTO command_payments(command_id,payment,amount,customer) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[id,part.payment,part.amount,part.customer||'']);
@@ -1391,7 +1394,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   }
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
   if(fiadoParts.length)autoSendFiadoReceipts(id,updated,commandItems,fiadoParts).catch(e=>console.error('Erro geral no envio automático de fiado WhatsApp:',e));
-  res.json({ok:true,command:updated,payments:normalized});
+  res.json({ok:true,command:updated,payments:normalized,discount:{type:discountType,value:discountValue,amount:discountCents/100},original_total:originalCents/100,final_total:finalTotal});
  }catch(e){console.error('Erro ao fechar comanda:',e);res.status(500).json({error:e.message||'Erro ao fechar comanda'})}
 });
 
