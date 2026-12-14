@@ -260,7 +260,27 @@ function openReportFolder(key){
  const from=$('reportFrom')?.value||'',to=$('reportTo')?.value||'';
  const safeTitle=String(title).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
  const html=section.innerHTML;
- w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${safeTitle} — Espetinho do Reinaldo</title><style>body{font:14px Arial,sans-serif;color:#222;margin:24px}h1{font-size:22px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #bbb;padding:8px;text-align:left}button{padding:10px 16px;margin:4px;background:#173d80;color:white;border:0;border-radius:5px;cursor:pointer}.actions{margin-bottom:18px}.muted{color:#555}@media print{.actions{display:none}body{margin:10mm}button{display:none}}</style></head><body><div class="actions"><button onclick="window.print()">IMPRIMIR / SALVAR PDF</button><button onclick="exportExcel()">BAIXAR EXCEL</button></div><h1>ESPETINHO DO REINALDO</h1><h2>${safeTitle}</h2><p>Período: ${from} até ${to}</p><main>${html}</main><script>function exportExcel(){const tables=[...document.querySelectorAll('table')];if(!tables.length){alert('Este relatório não possui tabela para exportar.');return;}let csv='\uFEFF';tables.forEach((t,i)=>{if(i)csv+='\\r\\n';[...t.rows].forEach(r=>{csv+=[...r.cells].map(c=>'"'+c.innerText.replace(/"/g,'""')+'"').join(';')+'\\r\\n';});});const blob=new Blob([csv],{type:'application/vnd.ms-excel;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Relatorio_${key}_${from}_${to}.xls';a.click();URL.revokeObjectURL(a.href);}</script></body></html>`);
+ w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${safeTitle} — Espetinho do Reinaldo</title><style>
+:root{--navy:#142d4e;--blue:#1f568b;--gold:#d9a441;--ink:#1e293b;--muted:#64748b;--line:#dbe3ec;--paper:#f3f6fa}
+*{box-sizing:border-box}body{font:15px "Segoe UI",Arial,sans-serif;color:var(--ink);margin:0;background:var(--paper);padding:28px}
+.report-wrap{max-width:1180px;margin:0 auto}.actions{display:flex;gap:10px;margin-bottom:22px}
+button{padding:11px 18px;background:var(--navy);color:#fff;border:0;border-radius:8px;cursor:pointer;font-weight:700}
+h1{font-size:26px;color:var(--navy);margin:0 0 6px;letter-spacing:.3px}h2{font-size:20px;color:var(--blue);margin:0 0 12px}
+.report-period{color:var(--muted);margin:0 0 22px}
+main{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:0 5px 18px #142d4e0d}
+.cash-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
+.cash-card{background:#f7f9fc;border:1px solid var(--line);border-radius:12px;padding:18px;min-height:100px}
+.cash-card span{display:block;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.cash-card strong{font-size:25px;color:var(--navy);font-weight:800}.cash-card.primary-total{background:var(--navy);border-color:var(--navy)}.cash-card.primary-total span{color:#dbeafe}.cash-card.primary-total strong{color:#fff}
+.cash-methods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 22px}
+.cash-method{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f7f9fc;border:1px solid var(--line);border-radius:9px;padding:13px 15px}.cash-method span{color:var(--muted)}.cash-method strong{color:var(--blue);white-space:nowrap}
+h3,h4{color:var(--navy);margin:24px 0 12px}p.muted{color:var(--muted);line-height:1.5}
+table{border-collapse:collapse;width:100%;margin:18px 0;background:#fff;border-radius:8px;overflow:hidden}
+th{background:var(--navy);color:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+th,td{border:1px solid var(--line);padding:11px 12px;text-align:left}tbody tr:nth-child(even){background:#f7f9fc}
+@media(max-width:760px){body{padding:14px}.cash-kpis,.cash-methods{grid-template-columns:1fr 1fr}main{padding:14px}.cash-card strong{font-size:20px}}
+@media print{body{margin:0;padding:0;background:#fff}.actions{display:none}main{box-shadow:none;border:0;padding:0}.cash-card,.cash-method{break-inside:avoid}button{display:none}}
+</style></head><body><div class="report-wrap"><div class="actions"><button onclick="window.print()">IMPRIMIR / SALVAR PDF</button><button onclick="exportExcel()">BAIXAR EXCEL</button></div><h1>ESPETINHO DO REINALDO</h1><h2>${safeTitle}</h2><p class="report-period">Período: ${from} até ${to}</p><main>${html}</main></div><script>function exportExcel(){const tables=[...document.querySelectorAll('table')];if(!tables.length){alert('Este relatório não possui tabela para exportar.');return;}let csv='\uFEFF';tables.forEach((t,i)=>{if(i)csv+='\\r\\n';[...t.rows].forEach(r=>{csv+=[...r.cells].map(c=>'"'+c.innerText.replace(/"/g,'""')+'"').join(';')+'\\r\\n';});});const blob=new Blob([csv],{type:'application/vnd.ms-excel;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Relatorio_${key}_${from}_${to}.xls';a.click();URL.revokeObjectURL(a.href);}</script></body></html>`);
  w.document.close();
 }
 function closeReportFolder(){
