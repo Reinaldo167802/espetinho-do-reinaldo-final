@@ -1394,7 +1394,11 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
   #commandDetailView .command-workspace-layout{grid-template-columns:minmax(0,1fr) 245px!important}
 }
 </style>
-</head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
+<style>
+.allproducts-filter{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 20px;padding:16px;background:#f7f9fc;border:1px solid #dbe3ec;border-radius:10px}
+.allproducts-filter label{font-weight:700;color:#142d4e}
+.allproducts-filter select{min-width:240px;padding:10px 12px;border:1px solid #b9c8d8;border-radius:8px;background:#fff;color:#1e293b;font:inherit}
+</style></head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
 <img class="login-logo" src="/logo-espetinho-reinaldo.png" alt="Logomarca oficial do Espetinho do Reinaldo">
 <div class="login-card">
 <h2>Entrar</h2>
@@ -1514,7 +1518,7 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
    <p class="muted">Os produtos são ordenados pelo faturamento gerado no período selecionado.</p>
    <div id="reportsRevenue"></div>
   </div>
-  <div id="reportContentAllproducts" hidden><p class="muted">Todos os produtos vendidos no período selecionado, sem limite de ranking.</p><div id="reportsAllProducts"></div></div>
+  <div id="reportContentAllproducts" hidden><p class="muted">Todos os produtos vendidos no período selecionado, sem limite de ranking. Use o filtro para consultar uma categoria e conferir quantidade e faturamento por produto.</p><div class="allproducts-filter"><label for="reportsAllProductsCategory">Filtrar por categoria</label><select id="reportsAllProductsCategory"><option value="">Todas as categorias</option></select></div><div id="reportsAllProducts"></div></div>
   <div id="reportContentCategories" hidden><p class="muted">Resumo de quantidade e faturamento agrupados por categoria.</p><div id="reportsCategories"></div></div>
  </div>
 </section>

@@ -250,6 +250,15 @@ async function loadCash(options={}){
 async function addCash(){await api('/api/admin/cash',{method:'POST',body:JSON.stringify({type:$('ct').value,description:$('cd').value,value:$('cv').value,payment:$('cp').value})});$('cd').value='';$('cv').value='';loadCash()}
 
 let reportSalesCache=[];
+let reportAllProductsCache=[];
+function renderAllProductsReport(){
+ const selected=$('reportsAllProductsCategory')?.value||'';
+ const filtered=reportAllProductsCache.filter(x=>!selected||String(x.category||'Outros')===selected);
+ const target=$('reportsAllProducts');
+ if(!target)return;
+ target.innerHTML=filtered.length?'<div class="table"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade vendida</th><th>Faturamento</th></tr></thead><tbody>'+filtered.map(x=>`<tr><td>${safe(x.name)}</td><td>${safe(x.category||'Outros')}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada para esta categoria no período selecionado.</p>';
+}
+document.addEventListener('change',e=>{if(e.target?.id==='reportsAllProductsCategory')renderAllProductsReport();});
 const reportFolderTitles={billing:'FATURAMENTO',period:'VENDAS POR PERÍODO',quantity:'PRODUTOS MAIS VENDIDOS',revenue:'PRODUTOS POR FATURAMENTO',allproducts:'TODOS OS PRODUTOS',categories:'VENDAS POR CATEGORIA'};
 function openReportFolder(key){
  const title=reportFolderTitles[key];if(!title)return;
@@ -315,7 +324,16 @@ async function loadReports(){
   $('reportsQuantity').innerHTML=rows(d.topQuantity);$('reportsRevenue').innerHTML=rows(d.topRevenue);
    const fullRows=(arr)=>arr?.length?'<div class="table"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Quantidade vendida</th><th>Faturamento</th></tr></thead><tbody>'+arr.map(x=>`<tr><td>${safe(x.name)}</td><td>${safe(x.category||'Outros')}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada no período.</p>';
    const categoryRows=(arr)=>arr?.length?'<div class="table"><table><thead><tr><th>Categoria</th><th>Produtos vendidos</th><th>Quantidade total</th><th>Faturamento</th></tr></thead><tbody>'+arr.map(x=>`<tr><td>${safe(x.category)}</td><td>${Number(x.products||0).toLocaleString('pt-BR')}</td><td>${Number(x.quantity||0).toLocaleString('pt-BR')}</td><td>${fmt(x.revenue)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma venda encontrada no período.</p>';
-   if($('reportsAllProducts'))$('reportsAllProducts').innerHTML=fullRows(d.allProducts);if($('reportsCategories'))$('reportsCategories').innerHTML=categoryRows(d.categories);
+   reportAllProductsCache=Array.isArray(d.allProducts)?d.allProducts:[];
+   const categoryFilter=$('reportsAllProductsCategory');
+   if(categoryFilter){
+     const current=categoryFilter.value;
+     const categories=[...new Set(reportAllProductsCache.map(x=>String(x.category||'Outros')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+     categoryFilter.innerHTML='<option value="">Todas as categorias</option>'+categories.map(c=>`<option value="${safe(c)}">${safe(c)}</option>`).join('');
+     if(categories.includes(current))categoryFilter.value=current;
+   }
+   renderAllProductsReport();
+   if($('reportsCategories'))$('reportsCategories').innerHTML=categoryRows(d.categories);
   $('reportsWeekdays').innerHTML=(d.weekdays||[]).map(x=>`<div><b>${safe(x.day)}</b><br>${fmt(x.revenue)} <small>· ${Number(x.count)||0} venda(s)</small></div>`).join('')||'<p class="muted">Sem vendas no período.</p>';
   $('reportsProfitNote').textContent=`Lucro bruto estimado: faturamento dos produtos menos o custo atualmente cadastrado. ${Number(d.itemsWithoutCost)||0} item(ns) vendido(s) não possuem custo cadastrado e não entram no cálculo do lucro. Não inclui despesas fixas, taxas de cartão ou outros custos operacionais.`;
   reportSalesCache=Array.isArray(sales)?sales:[];
