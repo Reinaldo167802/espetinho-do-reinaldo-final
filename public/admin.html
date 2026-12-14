@@ -1490,6 +1490,8 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
   <button type="button" class="report-folder-card" onclick="openReportFolder('period')"><strong>VENDAS POR PERÍODO</strong><span>Consulte cada venda, veja os produtos e imprima os detalhes.</span></button>
   <button type="button" class="report-folder-card" onclick="openReportFolder('quantity')"><strong>PRODUTOS MAIS VENDIDOS</strong><span>Ranking dos produtos por quantidade vendida.</span></button>
   <button type="button" class="report-folder-card" onclick="openReportFolder('revenue')"><strong>PRODUTOS POR FATURAMENTO</strong><span>Ranking dos produtos que mais geraram faturamento.</span></button>
+   <button type="button" class="report-folder-card" onclick="openReportFolder('allproducts')"><strong>TODOS OS PRODUTOS</strong><span>Lista completa de produtos vendidos, quantidade e faturamento.</span></button>
+   <button type="button" class="report-folder-card" onclick="openReportFolder('categories')"><strong>VENDAS POR CATEGORIA</strong><span>Quantidade e faturamento agrupados por categoria.</span></button>
  </div>
  <div id="reportFolderScreen" hidden>
   <div class="report-folder-head"><button type="button" onclick="closeReportFolder()">← VOLTAR AOS RELATÓRIOS</button><h3 id="reportFolderTitle"></h3></div>
@@ -1512,6 +1514,8 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
    <p class="muted">Os produtos são ordenados pelo faturamento gerado no período selecionado.</p>
    <div id="reportsRevenue"></div>
   </div>
+  <div id="reportContentAllproducts" hidden><p class="muted">Todos os produtos vendidos no período selecionado, sem limite de ranking.</p><div id="reportsAllProducts"></div></div>
+  <div id="reportContentCategories" hidden><p class="muted">Resumo de quantidade e faturamento agrupados por categoria.</p><div id="reportsCategories"></div></div>
  </div>
 </section>
 <section id="commands" class="panel" style="display:none"><div id="commandsBoardView" class="command-board-view"><h2>Comandas</h2><h3 class="command-section-title">Comandas em atendimento</h3><div id="commandsOpenList" class="command-grid"></div><h3 class="command-section-title">Contas finalizadas</h3><div id="commandsClosedList" class="command-grid"></div></div><div id="commandDetailView" class="command-detail-view"></div><div id="newCommandModal" class="new-command-modal" role="dialog" aria-modal="true" aria-labelledby="newCommandTitle"><div class="new-command-dialog"><div class="new-command-head"><h3 id="newCommandTitle"><span aria-hidden="true">▤</span> Nova Comanda</h3><button type="button" class="new-command-close" aria-label="Fechar" onclick="cancelNewCommand()">×</button></div><div class="new-command-field"><label for="ccName">Cliente</label><input id="ccName" type="text" maxlength="120" placeholder="Digite o nome do cliente..." autocomplete="off"></div><div class="new-command-field"><label for="cc">Cliente cadastrado</label><select id="cc"><option value="">Consumidor não identificado</option></select></div><div class="new-command-actions"><button type="button" class="new-command-cancel" onclick="cancelNewCommand()">Cancelar</button><button type="button" class="new-command-confirm" onclick="addCommand()">✓ &nbsp; Abrir Comanda</button></div></div></div></section>
