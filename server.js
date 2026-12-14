@@ -1431,7 +1431,7 @@ app.get('/api/admin/reports/performance',auth,async(req,res)=>{
   const commands=await q("SELECT * FROM commands WHERE status='fechada'");
   const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
   const pickupSales=await q("SELECT * FROM pickup_sales WHERE status='paid'");
-  const products=await q('SELECT id,name,cost_price FROM products');
+  const products=await q('SELECT id,name,category,cost_price FROM products');
   const productById=new Map(products.map(p=>[String(p.id),p]));
   const allCommandItems=await q('SELECT * FROM command_items');
   const allCommandPayments=await q('SELECT * FROM command_payments');
@@ -1471,8 +1471,12 @@ app.get('/api/admin/reports/performance',auth,async(req,res)=>{
   for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashByOrder.get(String(o.id));const date=cash?.created_at||o.created_at;if(!inRange(date))continue;orderCount++;const total=Number(o.total)||0;salesRevenue+=total;received+=total;addWeekday(date,total);let method=normalize(cash?.payment||o.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByOrder.get(String(o.id))||[]);}
   for(const sale of pickupSales){if(!inRange(sale.created_at))continue;pickupCount++;const total=Number(sale.total)||0;salesRevenue+=total;received+=total;addWeekday(sale.created_at,total);let method=normalize(sale.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByPickup.get(String(sale.id))||[]);}
   let fiadoReceived=0;for(const row of fiadoRows){if(inRange(row.created_at)){const amount=Number(row.amount)||0;fiadoReceived+=amount;received+=amount;let method=normalize(row.payment);if(!Object.prototype.hasOwnProperty.call(methods,method)||method==='fiado')method='outros';methods[method]+=amount;}}
-  const topQuantity=[...productMap.values()].sort((a,b)=>b.quantity-a.quantity).slice(0,10);
-  const topRevenue=[...productMap.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
+  const allProducts=[...productMap.values()].sort((a,b)=>b.quantity-a.quantity);
+  const categoryMap=new Map();
+  for(const p of allProducts){const category=String(p.category||'Outros');const row=categoryMap.get(category)||{category,products:0,quantity:0,revenue:0};row.products++;row.quantity+=Number(p.quantity)||0;row.revenue+=Number(p.revenue)||0;categoryMap.set(category,row);}
+  const categories=[...categoryMap.values()].sort((a,b)=>b.revenue-a.revenue);
+  const topQuantity=allProducts.slice(0,10);
+  const topRevenue=[...allProducts].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
   const saleCount=commandCount+orderCount+pickupCount;
   res.json({from,to,salesRevenue,received,outstanding,grossProfit,itemsWithoutCost,commandCount,orderCount,pickupCount,saleCount,averageTicket:saleCount?salesRevenue/saleCount:0,payments:methods,fiadoReceived,topQuantity,topRevenue,allProducts,categories,weekdays:[...weekdayMap.values()]});
  }catch(e){console.error('Erro no relatório de desempenho:',e);res.status(500).json({error:'Erro ao calcular o relatório de desempenho.'});}
