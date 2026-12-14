@@ -1450,7 +1450,7 @@ app.get('/api/admin/reports/performance',auth,async(req,res)=>{
   const productMap=new Map();let salesRevenue=0,received=0,outstanding=0,grossProfit=0,itemsWithoutCost=0,commandCount=0,orderCount=0,pickupCount=0;
   const weekdayNames=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
   const weekdayMap=new Map(weekdayNames.map(day=>[day,{day,revenue:0,count:0}]));
-  const addProducts=(rows)=>{for(const it of rows){const qty=Number(it.qty)||0,rev=Number(it.total)||qty*(Number(it.unit_price)||0);const key=String(it.product_id||it.name||'produto');const p=productById.get(String(it.product_id));const row=productMap.get(key)||{name:it.name||p?.name||'Produto',quantity:0,revenue:0};row.quantity+=qty;row.revenue+=rev;productMap.set(key,row);if(p&&Number(p.cost_price)>0)grossProfit+=rev-qty*Number(p.cost_price);else{itemsWithoutCost+=1;}}};
+  const addProducts=(rows)=>{for(const it of rows){const qty=Number(it.qty)||0,rev=Number(it.total)||qty*(Number(it.unit_price)||0);const key=String(it.product_id||it.name||'produto');const p=productById.get(String(it.product_id));const row=productMap.get(key)||{name:it.name||p?.name||'Produto',category:p?.category||'Outros',quantity:0,revenue:0};row.quantity+=qty;row.revenue+=rev;productMap.set(key,row);if(p&&Number(p.cost_price)>0)grossProfit+=rev-qty*Number(p.cost_price);else{itemsWithoutCost+=1;}}};
   const addWeekday=(date,amount)=>{const k=dateKey(date);if(!k)return;const [y,m,d]=k.split('-').map(Number);const idx=new Date(y,m-1,d).getDay();const row=weekdayMap.get(weekdayNames[idx]);row.revenue+=amount;row.count+=1;};
   for(const c of commands){
    const date=c.closed_at||c.created_at,saleInRange=inRange(date),total=Number(c.total)||0;
@@ -1474,7 +1474,7 @@ app.get('/api/admin/reports/performance',auth,async(req,res)=>{
   const topQuantity=[...productMap.values()].sort((a,b)=>b.quantity-a.quantity).slice(0,10);
   const topRevenue=[...productMap.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
   const saleCount=commandCount+orderCount+pickupCount;
-  res.json({from,to,salesRevenue,received,outstanding,grossProfit,itemsWithoutCost,commandCount,orderCount,pickupCount,saleCount,averageTicket:saleCount?salesRevenue/saleCount:0,payments:methods,fiadoReceived,topQuantity,topRevenue,weekdays:[...weekdayMap.values()]});
+  res.json({from,to,salesRevenue,received,outstanding,grossProfit,itemsWithoutCost,commandCount,orderCount,pickupCount,saleCount,averageTicket:saleCount?salesRevenue/saleCount:0,payments:methods,fiadoReceived,topQuantity,topRevenue,allProducts,categories,weekdays:[...weekdayMap.values()]});
  }catch(e){console.error('Erro no relatório de desempenho:',e);res.status(500).json({error:'Erro ao calcular o relatório de desempenho.'});}
 });
 
