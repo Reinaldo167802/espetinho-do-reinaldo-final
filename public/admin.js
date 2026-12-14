@@ -253,12 +253,15 @@ let reportSalesCache=[];
 const reportFolderTitles={billing:'FATURAMENTO',period:'VENDAS POR PERÍODO',quantity:'PRODUTOS MAIS VENDIDOS',revenue:'PRODUTOS POR FATURAMENTO',allproducts:'TODOS OS PRODUTOS',categories:'VENDAS POR CATEGORIA'};
 function openReportFolder(key){
  const title=reportFolderTitles[key];if(!title)return;
- const index=$('reportFolderIndex'),screen=$('reportFolderScreen');
- if(index)index.hidden=true;if(screen)screen.hidden=false;
- Object.keys(reportFolderTitles).forEach(k=>{const section=$('reportContent'+k.charAt(0).toUpperCase()+k.slice(1));if(section)section.hidden=k!==key;});
- const heading=$('reportFolderTitle');if(heading)heading.textContent=title;
- const detail=$('reportSaleDetail');if(detail&&key!=='period'){detail.hidden=true;detail.innerHTML='';}
- if(screen)screen.scrollIntoView({behavior:'smooth',block:'start'});
+ const section=$('reportContent'+key.charAt(0).toUpperCase()+key.slice(1));
+ if(!section)return;
+ const w=window.open('','_blank','width=1100,height=800');
+ if(!w)return alert('Permita a abertura de janelas pop-up para visualizar o relatório.');
+ const from=$('reportFrom')?.value||'',to=$('reportTo')?.value||'';
+ const safeTitle=String(title).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+ const html=section.innerHTML;
+ w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${safeTitle} — Espetinho do Reinaldo</title><style>body{font:14px Arial,sans-serif;color:#222;margin:24px}h1{font-size:22px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #bbb;padding:8px;text-align:left}button{padding:10px 16px;margin:4px;background:#173d80;color:white;border:0;border-radius:5px;cursor:pointer}.actions{margin-bottom:18px}.muted{color:#555}@media print{.actions{display:none}body{margin:10mm}button{display:none}}</style></head><body><div class="actions"><button onclick="window.print()">IMPRIMIR / SALVAR PDF</button><button onclick="exportExcel()">BAIXAR EXCEL</button></div><h1>ESPETINHO DO REINALDO</h1><h2>${safeTitle}</h2><p>Período: ${from} até ${to}</p><main>${html}</main><script>function exportExcel(){const tables=[...document.querySelectorAll('table')];if(!tables.length){alert('Este relatório não possui tabela para exportar.');return;}let csv='\uFEFF';tables.forEach((t,i)=>{if(i)csv+='\\r\\n';[...t.rows].forEach(r=>{csv+=[...r.cells].map(c=>'"'+c.innerText.replace(/"/g,'""')+'"').join(';')+'\\r\\n';});});const blob=new Blob([csv],{type:'application/vnd.ms-excel;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Relatorio_${key}_${from}_${to}.xls';a.click();URL.revokeObjectURL(a.href);}</script></body></html>`);
+ w.document.close();
 }
 function closeReportFolder(){
  const index=$('reportFolderIndex'),screen=$('reportFolderScreen');
