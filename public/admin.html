@@ -1398,7 +1398,88 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 .allproducts-filter{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 20px;padding:16px;background:#f7f9fc;border:1px solid #dbe3ec;border-radius:10px}
 .allproducts-filter label{font-weight:700;color:#142d4e}
 .allproducts-filter select{min-width:240px;padding:10px 12px;border:1px solid #b9c8d8;border-radius:8px;background:#fff;color:#1e293b;font:inherit}
-</style></head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
+</style><style>
+
+/* AJUSTE VISUAL — janela Finalizar e Pagar (somente apresentação) */
+.command-payment-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(8, 15, 30, .72) !important;
+  backdrop-filter: blur(5px);
+}
+.command-payment-modal.show { display: flex; }
+.command-payment-dialog {
+  width: min(540px, 100%) !important;
+  max-height: 88vh !important;
+  overflow: auto;
+  background: #fff !important;
+  color: #1e293b !important;
+  border: 1px solid #dbe4f0 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 70px rgba(0,0,0,.34) !important;
+}
+.command-payment-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 19px !important;
+  background: linear-gradient(135deg, #172554, #1d4ed8);
+  color: #fff !important;
+  border-bottom: 0 !important;
+  border-radius: 17px 17px 0 0;
+}
+.command-payment-modal-head h2,
+.command-payment-modal-head h3 {
+  margin: 0;
+  color: #fff !important;
+  font-size: 1.12rem;
+  font-weight: 750;
+}
+.command-payment-modal-head button {
+  background: rgba(255,255,255,.16) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,.24) !important;
+  border-radius: 9px !important;
+}
+.command-payment-modal-body {
+  padding: 17px 19px 20px !important;
+}
+.command-payment-modal-body input,
+.command-payment-modal-body select,
+.command-payment-modal-body textarea {
+  border: 1px solid #d5deea !important;
+  border-radius: 10px !important;
+  min-height: 41px;
+  padding: 9px 11px;
+  background: #fff;
+  color: #1e293b;
+}
+.command-payment-modal-body input:focus,
+.command-payment-modal-body select:focus,
+.command-payment-modal-body textarea:focus {
+  outline: none;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37,99,235,.12) !important;
+}
+.command-payment-modal-body button {
+  border-radius: 10px !important;
+  font-weight: 650;
+}
+@media (max-width: 520px) {
+  .command-payment-modal { padding: 9px !important; }
+  .command-payment-dialog { width: 100% !important; max-height: 92vh !important; border-radius: 15px !important; }
+  .command-payment-modal-head { padding: 12px 14px !important; }
+  .command-payment-modal-body { padding: 13px 14px 16px !important; }
+}
+
+</style>
+</head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
 <img class="login-logo" src="/logo-espetinho-reinaldo.png" alt="Logomarca oficial do Espetinho do Reinaldo">
 <div class="login-card">
 <h2>Entrar</h2>
