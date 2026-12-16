@@ -1073,12 +1073,13 @@ async function loadPayables(){
     const today=new Date(todayKey+'T12:00:00');
     const pending=rows.filter(x=>x.status!=='paid');
     const daysUntil=x=>Math.round((new Date(String(x.due_date).slice(0,10)+'T12:00:00')-today)/86400000);
-    const overdue=pending.filter(x=>daysUntil(x)<0).length;
-    const dueToday=pending.filter(x=>daysUntil(x)===0).length;
-    const due3=pending.filter(x=>daysUntil(x)>0&&daysUntil(x)<=3).length;
-    const due7=pending.filter(x=>daysUntil(x)>3&&daysUntil(x)<=7).length;
+    const openTotal=pending.reduce((a,x)=>a+Number(x.amount||0),0);
+    const overdueRows=pending.filter(x=>daysUntil(x)<0);
+    const upcomingRows=pending.filter(x=>daysUntil(x)>=0&&daysUntil(x)<=7);
+    const overdueTotal=overdueRows.reduce((a,x)=>a+Number(x.amount||0),0);
+    const upcomingTotal=upcomingRows.reduce((a,x)=>a+Number(x.amount||0),0);
     const statusLabel=x=>{if(x.status==='paid')return 'PAGO';const d=daysUntil(x);if(d<0)return 'VENCIDO';if(d===0)return 'VENCE HOJE';if(d<=3)return 'ATÉ 3 DIAS';if(d<=7)return 'ATÉ 7 DIAS';return 'EM ABERTO';};
-    box.innerHTML=`<div class="payables-summary"><b>Em aberto: ${money(pending.reduce((a,x)=>a+Number(x.amount||0),0))}</b><span>Vencidos: ${overdue}</span><span>Vencem hoje: ${dueToday}</span><span>Próximos 3 dias: ${due3}</span><span>Próximos 7 dias: ${due7}</span></div>`+
+    box.innerHTML=`<div class="payables-summary"><div class="payables-card total"><span>TOTAL A PAGAR</span><strong>${money(openTotal)}</strong></div><div class="payables-card overdue"><span>TOTAL VENCIDO</span><strong>${money(overdueTotal)}</strong></div><div class="payables-card upcoming"><span>PRÓXIMOS 7 DIAS</span><strong>${money(upcomingTotal)}</strong></div></div>`+
       (rows.length?`<div class="table"><table><thead><tr><th>Fornecedor / Nota</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ação</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.supplier_name||'Fornecedor')}<br><small>NF-e ${esc(x.invoice_number||'—')}</small></td><td>${esc(x.installment_number||'—')}</td><td>${payablesDate(x.due_date)}</td><td>${money(x.amount)}</td><td>${statusLabel(x)}</td><td>${x.status==='paid'?'—':`<button type="button" onclick="markPayablePaid(${Number(x.id)})">MARCAR PAGO</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p>Nenhuma parcela cadastrada. Importe uma NF-e que contenha duplicatas para começar.</p>');
   }catch(e){box.innerHTML='<p>Não foi possível carregar a agenda: '+esc(e.message)+'</p>';}
 }
