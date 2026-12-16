@@ -15,7 +15,7 @@ const toNumber=v=>{
 const $=id=>document.getElementById(id);
 const api=async(url,opt={})=>{opt.headers={...(opt.headers||{}),'x-admin-password':pass,'Content-Type':'application/json'};const r=await fetch(url,opt);const raw=await r.text();let d;try{d=JSON.parse(raw)}catch(_){throw Error('O servidor respondeu uma página HTML em vez de JSON. Confira a implantação do sistema.')}if(!r.ok)throw Error(d.error||d.message||'Erro');return d};
 function login(){const pw=$('pw');pass=pw.value.trim();if(!pass){alert('Digite a senha administrativa.');return}api('/api/admin/orders').then(()=>{$('login').style.display='none';$('app').style.display='block';loadAll()}).catch(err=>alert('Erro ao entrar: '+err.message));}
-function tab(id){['orders','products','purchases','suppliers','cash','reports','commands','customers','fiado','pickupSales','settings'].forEach(x=>{if($(x))$(x).style.display=x===id?'block':'none'});if(id==='orders')loadOrders();if(id==='products'&&xmlReturnLine===null)loadProducts();if(id==='purchases'){loadPurchaseHistory();}if(id==='suppliers')loadSuppliers();if(id==='cash')cashToday();if(id==='reports')loadReports();if(id==='commands')loadCommands();if(id==='customers')loadCustomers();if(id==='fiado')loadFiado();if(id==='pickupSales')pickupInit();if(id==='settings'){installTestCleanupPanel();loadSettings().catch(()=>{});loadSandwichCapacity();}}
+function tab(id){['orders','products','purchases','suppliers','cash','reports','commands','customers','fiado','pickupSales','payables','settings'].forEach(x=>{if($(x))$(x).style.display=x===id?'block':'none'});if(id==='orders')loadOrders();if(id==='products'&&xmlReturnLine===null)loadProducts();if(id==='purchases'){loadPurchaseHistory();}if(id==='suppliers')loadSuppliers();if(id==='cash')cashToday();if(id==='reports')loadReports();if(id==='commands')loadCommands();if(id==='customers')loadCustomers();if(id==='fiado')loadFiado();if(id==='pickupSales')pickupInit();if(id==='payables')loadPayables();if(id==='settings'){installTestCleanupPanel();loadSettings().catch(()=>{});loadSandwichCapacity();}}
 async function loadAll(){loadOrders();loadCustomerOptions()}
 function installCompactOrderStyles(){
   if(document.getElementById('compact-order-card-styles')) return;
@@ -878,6 +878,8 @@ function parsePurchaseXml(input){
       const invoiceTotals={};
       ['vProd','vDesc','vFrete','vSeg','vOutro','vBC','vICMS','vBCST','vST','vFCPST','vIPI','vPIS','vCOFINS','vII','vNF','vTotTrib'].forEach(k=>invoiceTotals[k]=xmlNum(total,k));
       const emitAddr=Array.from(emit.getElementsByTagName('*')).find(x=>x.localName==='enderEmit');const supplier_data={name:xmlText(emit,'xNome'),fantasy_name:xmlText(emit,'xFant'),cnpj:xmlText(emit,'CNPJ')||xmlText(emit,'CPF'),state_registration:xmlText(emit,'IE'),state_registration_subst:xmlText(emit,'IEST'),tax_regime:xmlText(emit,'CRT'),phone:xmlText(emitAddr,'fone')||xmlText(emit,'fone'),email:xmlText(emit,'email'),street:xmlText(emitAddr,'xLgr'),number:xmlText(emitAddr,'nro'),complement:xmlText(emitAddr,'xCpl'),district:xmlText(emitAddr,'xBairro'),city:xmlText(emitAddr,'xMun'),city_code:xmlText(emitAddr,'cMun'),state:xmlText(emitAddr,'UF'),zip_code:xmlText(emitAddr,'CEP'),country:xmlText(emitAddr,'xPais'),country_code:xmlText(emitAddr,'cPais')};purchaseDraft={access_key:key,xml_content:String(reader.result||''),invoice_number:xmlText(ide,'nNF'),series:xmlText(ide,'serie'),supplier_name:xmlText(emit,'xNome'),supplier_cnpj:xmlText(emit,'CNPJ')||xmlText(emit,'CPF'),supplier_data,issue_date:xmlText(ide,'dhEmi')||xmlText(ide,'dEmi'),total:invoiceTotals.vNF,invoice_totals:invoiceTotals,lines:[]};
+      const cobr=Array.from(doc.getElementsByTagName('*')).find(x=>x.localName==='cobr');
+      purchaseDraft.installments=cobr?Array.from(cobr.getElementsByTagName('*')).filter(x=>x.localName==='dup').map((dup,i)=>{const get=t=>{const n=Array.from(dup.getElementsByTagName('*')).find(x=>x.localName===t);return String(n?.textContent||'').trim()};return {installment_number:get('nDup')||String(i+1).padStart(3,'0'),due_date:get('dVenc'),amount:Number(get('vDup').replace(',','.'))||0};}).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.due_date)&&x.amount>0):[];
       purchaseDraft.lines=dets.map((det,i)=>{
         const prod=det.getElementsByTagName('prod')[0],tax=det.getElementsByTagName('imposto')[0];
         const qty=xmlNum(prod,'qCom'),tradeUnit=xmlText(prod,'uCom')||'un';
@@ -923,7 +925,7 @@ function parsePurchaseXml(input){
       }
       for(const line of purchaseDraft.lines){const match=await api('/api/admin/products/xml-match',{method:'POST',body:JSON.stringify({supplier_cnpj:purchaseDraft.supplier_cnpj,supplier_code:line.code,barcode:line.barcode,name:line.product_name})});if(match.found){line.product_id=String(match.product.id);line.match_reason=match.reason;}}
       const t=invoiceTotals,acquisitionSum=purchaseDraft.lines.reduce((sum,line)=>sum+Number(line.line_total||0),0),reconciliation=acquisitionSum-Number(t.vNF||0);
-      $('purchaseInvoiceInfo').innerHTML=`<b>NF-e ${esc(purchaseDraft.invoice_number)}</b> · ${esc(purchaseDraft.supplier_name)} · <b>Total da nota: ${money(purchaseDraft.total)}</b><br><small>Produtos: ${money(t.vProd)} · Descontos: ${money(t.vDesc)} · ICMS-ST: ${money(t.vST)} · FCP-ST: ${money(t.vFCPST)} · IPI: ${money(t.vIPI)} · Outras despesas: ${money(t.vOutro)}<br>Custo de aquisição calculado: ${money(acquisitionSum)} · Diferença para a NF-e: ${money(reconciliation)}<br>Quantidades obtidas de qCom/qTrib. Abra VER IMPOSTOS em cada produto para conferir os valores fiscais discriminados no XML.</small>`;
+      $('purchaseInvoiceInfo').innerHTML=`<b>NF-e ${esc(purchaseDraft.invoice_number)}</b> · ${esc(purchaseDraft.supplier_name)} · <b>Total da nota: ${money(purchaseDraft.total)}</b><br><small>Produtos: ${money(t.vProd)} · Descontos: ${money(t.vDesc)} · ICMS-ST: ${money(t.vST)} · FCP-ST: ${money(t.vFCPST)} · IPI: ${money(t.vIPI)} · Outras despesas: ${money(t.vOutro)}<br>Custo de aquisição calculado: ${money(acquisitionSum)} · Diferença para a NF-e: ${money(reconciliation)}<br>Quantidades obtidas de qCom/qTrib. Duplicatas identificadas no XML: ${purchaseDraft.installments?.length||0}. ${purchaseDraft.installments?.length?'As parcelas serão incluídas na Agenda de Contas a Pagar ao confirmar a nota.':'Este XML não apresentou duplicatas com vencimento e valor.'} Abra VER IMPOSTOS em cada produto para conferir os valores fiscais discriminados no XML.</small>`;
       renderPurchaseLines();$('receivePurchaseBtn').disabled=!purchaseDraft.lines.length;
     }catch(e){purchaseDraft=null;$('receivePurchaseBtn').disabled=true;$('purchaseInvoiceInfo').textContent='Erro ao ler XML: '+e.message;alert(e.message);}
   };
@@ -1038,6 +1040,25 @@ async function receivePurchaseXml(){
   catch(e){alert(e.message);}
 }
 
+let payablesLoaded=false;
+function payablesDate(v){if(!v)return '—';const d=new Date(String(v).slice(0,10)+'T12:00:00');return Number.isNaN(d.getTime())?String(v):d.toLocaleDateString('pt-BR');}
+async function loadPayables(){
+  const box=$('payablesList');if(!box)return;
+  try{const rows=await api('/api/admin/payables');payablesLoaded=true;
+    const todayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const today=new Date(todayKey+'T12:00:00');
+    const pending=rows.filter(x=>x.status!=='paid');
+    const daysUntil=x=>Math.round((new Date(String(x.due_date).slice(0,10)+'T12:00:00')-today)/86400000);
+    const overdue=pending.filter(x=>daysUntil(x)<0).length;
+    const dueToday=pending.filter(x=>daysUntil(x)===0).length;
+    const due3=pending.filter(x=>daysUntil(x)>0&&daysUntil(x)<=3).length;
+    const due7=pending.filter(x=>daysUntil(x)>3&&daysUntil(x)<=7).length;
+    const statusLabel=x=>{if(x.status==='paid')return 'PAGO';const d=daysUntil(x);if(d<0)return 'VENCIDO';if(d===0)return 'VENCE HOJE';if(d<=3)return 'ATÉ 3 DIAS';if(d<=7)return 'ATÉ 7 DIAS';return 'EM ABERTO';};
+    box.innerHTML=`<div class="payables-summary"><b>Em aberto: ${money(pending.reduce((a,x)=>a+Number(x.amount||0),0))}</b><span>Vencidos: ${overdue}</span><span>Vencem hoje: ${dueToday}</span><span>Próximos 3 dias: ${due3}</span><span>Próximos 7 dias: ${due7}</span></div>`+
+      (rows.length?`<div class="table"><table><thead><tr><th>Fornecedor / Nota</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ação</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.supplier_name||'Fornecedor')}<br><small>NF-e ${esc(x.invoice_number||'—')}</small></td><td>${esc(x.installment_number||'—')}</td><td>${payablesDate(x.due_date)}</td><td>${money(x.amount)}</td><td>${statusLabel(x)}</td><td>${x.status==='paid'?'—':`<button type="button" onclick="markPayablePaid(${Number(x.id)})">MARCAR PAGO</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p>Nenhuma parcela cadastrada. Importe uma NF-e que contenha duplicatas para começar.</p>');
+  }catch(e){box.innerHTML='<p>Não foi possível carregar a agenda: '+esc(e.message)+'</p>';}
+}
+async function markPayablePaid(id){if(!confirm('Confirma que esta parcela foi paga? Esta ação não lança saída no caixa.'))return;try{await api('/api/admin/payables/'+id+'/paid',{method:'POST',body:JSON.stringify({})});await loadPayables();}catch(e){alert(e.message);}}
 function danfeText(node,tag){const el=Array.from(node?.getElementsByTagName?.('*')||[]).find(x=>x.localName===tag);return el?String(el.textContent||'').trim():'';}
 function danfeMoney(v){return money(Number(v)||0);}
 function renderDanfeHtml(inv,lines){

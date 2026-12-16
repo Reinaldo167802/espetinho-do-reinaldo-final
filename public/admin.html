@@ -1539,14 +1539,14 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
 }
 </style>
 
-</head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
+<style>.payables-summary{display:flex;gap:18px;flex-wrap:wrap;padding:12px;background:#f7f2fb;border-radius:10px;margin:10px 0}.payables-summary>*{padding:4px 8px}@media(max-width:650px){#payables .table{overflow-x:auto}#payables table{min-width:650px}}</style></head><body><header class="admin-header"><div class="brand-lockup"><span class="brand-mark" aria-hidden="true">ER</span><div><b>PAINEL ADMINISTRATIVO</b><small>ESPETINHO DO REINALDO · GESTÃO DA CASA</small></div></div><span class="admin-live"><i></i> ÁREA DE GESTÃO</span></header><div class="admin"><div id="login" class="panel login-screen">
 <img class="login-logo" src="/logo-espetinho-reinaldo.png" alt="Logomarca oficial do Espetinho do Reinaldo">
 <div class="login-card">
 <h2>Entrar</h2>
 <input id="pw" type="password" placeholder="Senha administrativa" autocomplete="current-password" style="padding:12px;width:100%">
 <button class="primary" style="margin-top:10px" onclick="login()">ENTRAR</button>
 </div>
-</div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
+</div><div id="app" style="display:none"><div class="nav"><button onclick="tab('orders')">Pedidos</button><button onclick="tab('products')">Produtos</button><button onclick="tab('purchases')">Entrada de Estoque XML</button><button onclick="tab('payables')">Contas a Pagar</button><button onclick="tab('suppliers')">Fornecedores</button><button onclick="tab('cash')">Caixa</button><button onclick="tab('reports')">Relatórios</button><button onclick="tab('commands')">Comandas</button><button onclick="tab('customers')">Clientes</button><button onclick="tab('fiado')">Fiado / Receber</button><button onclick="tab('pickupSales')">Central de Fichas</button><button onclick="tab('settings')">Configurações</button></div>
 <section id="orders" class="panel"><h2>Pedidos</h2><div id="ordersList"></div></section>
 <section id="products" class="panel" style="display:none"><h2>Produtos</h2>
 <div class="toolbar product-create-toolbar">
@@ -1684,6 +1684,7 @@ body{background:#f5f3f8;color:#20212a}header{box-shadow:0 2px 14px #211b2910}hea
   <div id="customerReceiptsPanel"></div>
  </div>
 </div>
+<section id="payables" class="panel" style="display:none"><h2>Agenda de Contas a Pagar</h2><p class="muted">Parcelas identificadas nas notas fiscais. Os alertas aparecem nesta agenda quando você abrir o painel. Marcar como pago não gera lançamento no caixa.</p><div class="toolbar"><button type="button" onclick="loadPayables()">ATUALIZAR AGENDA</button></div><div id="payablesList">Carregando...</div></section>
 <section id="fiado" class="panel" style="display:none"><h2>Fiado / Receber</h2><p class="muted">Clientes com saldo em aberto. Registre o recebimento para baixar o saldo.</p><div id="fiadoList"></div></section>
 <section id="pickupSales" class="panel" style="display:none"><h2>Central de Fichas — Eventos</h2>
 <div class="hint">Venda exclusiva para eventos. O pagamento entra no caixa e o estoque é baixado no momento da venda. Cada unidade gera uma ficha individual.</div>
@@ -1706,4 +1707,4 @@ if (!window.XLSX) {
   document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"><\\/script>');
 }
 </script>
-<script src="/admin.js?v=20261204-insumos-lista-e-form-integrado-v2"></script></body></html>
+<script src="/admin.js?v=20261216-agenda-contas-v1"></script></body></html>
