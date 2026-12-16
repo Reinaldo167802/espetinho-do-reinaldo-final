@@ -1040,6 +1040,30 @@ async function receivePurchaseXml(){
   catch(e){alert(e.message);}
 }
 
+async function recoverPayablesFromXml(input){
+ const file=input?.files?.[0];if(!file)return;
+ const status=$('recoverPayablesStatus');if(status)status.textContent='Lendo XML e conferindo a nota...';
+ try{
+  const raw=await file.text();const doc=new DOMParser().parseFromString(raw,'text/xml');
+  if(doc.querySelector('parsererror'))throw Error('O arquivo selecionado não é um XML válido.');
+  const inf=doc.getElementsByTagName('infNFe')[0];if(!inf)throw Error('Não encontrei uma NF-e neste arquivo.');
+  const accessKey=String(inf.getAttribute('Id')||'').replace(/^NFe/,'');
+  if(!/^\d{44}$/.test(accessKey))throw Error('Não encontrei a chave de acesso de 44 dígitos no XML.');
+  const cobr=Array.from(doc.getElementsByTagName('*')).find(x=>x.localName==='cobr');
+  const installments=cobr?Array.from(cobr.getElementsByTagName('*')).filter(x=>x.localName==='dup').map((dup,i)=>{
+   const get=t=>{const n=Array.from(dup.getElementsByTagName('*')).find(x=>x.localName===t);return String(n?.textContent||'').trim()};
+   return {installment_number:get('nDup')||String(i+1).padStart(3,'0'),due_date:get('dVenc'),amount:Number(get('vDup').replace(',','.'))||0};
+  }).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.due_date)&&Number.isFinite(x.amount)&&x.amount>0):[];
+  if(!installments.length)throw Error('Este XML não contém duplicatas com vencimento e valor válidos.');
+  const inv=doc.getElementsByTagName('ide')[0];
+  const result=await api('/api/admin/payables/recover',{method:'POST',body:JSON.stringify({access_key:accessKey,installments})});
+  if(status)status.textContent=result.message||'Recuperação concluída.';
+  alert(result.message||'Boletos recuperados.');
+  await loadPayables();
+ }catch(e){if(status)status.textContent='Não foi possível recuperar: '+e.message;alert('Não foi possível recuperar os boletos: '+e.message);}
+ finally{if(input)input.value='';}
+}
+
 let payablesLoaded=false;
 function payablesDate(v){if(!v)return '—';const d=new Date(String(v).slice(0,10)+'T12:00:00');return Number.isNaN(d.getTime())?String(v):d.toLocaleDateString('pt-BR');}
 async function loadPayables(){
