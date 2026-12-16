@@ -439,6 +439,23 @@ app.get('/api/admin/suppliers/:id/invoices',auth,async(req,res)=>{try{
  const rows=await q('SELECT id,invoice_number,series,issue_date,total,created_at,supplier_name,supplier_cnpj FROM purchase_invoices WHERE supplier_cnpj='+(isPg?'$1':'?')+' ORDER BY COALESCE(issue_date,created_at) DESC,id DESC',[supplier.cnpj]);
  res.json(rows);
 }catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar o histórico deste fornecedor.'})}});
+app.post('/api/admin/payables/recover',auth,async(req,res)=>{try{
+ const body=req.body||{},key=String(body.access_key||'').trim(),items=Array.isArray(body.installments)?body.installments:[];
+ if(!/^\d{44}$/.test(key))return res.status(400).json({error:'A chave de acesso da NF-e deve conter 44 dígitos.'});
+ if(!items.length)return res.status(400).json({error:'O XML não contém parcelas válidas para recuperar.'});
+ const invoice=await one('SELECT id,invoice_number,supplier_name FROM purchase_invoices WHERE access_key='+(isPg?'$1':'?'),[key]);
+ if(!invoice)return res.status(404).json({error:'Esta NF-e não foi encontrada no histórico de notas recebidas. A recuperação não fez nenhuma alteração.'});
+ let inserted=0,already=0,invalid=0;
+ for(let i=0;i<items.length;i++){
+  const item=items[i]||{},number=String(item.installment_number||String(i+1).padStart(3,'0')).trim(),due=String(item.due_date||'').slice(0,10),amount=Number(item.amount);
+  if(!number||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(due)||!Number.isFinite(amount)||amount<=0){invalid++;continue;}
+  const existing=await one('SELECT id FROM purchase_payables WHERE invoice_id='+(isPg?'$1':'?')+' AND installment_number='+(isPg?'$2':'?'),[invoice.id,number]);
+  if(existing){already++;continue;}
+  if(isPg){const r=await db.query('INSERT INTO purchase_payables(invoice_id,installment_number,due_date,amount) VALUES($1,$2,$3,$4) ON CONFLICT(invoice_id,installment_number) DO NOTHING',[invoice.id,number,due,amount]);if(r.rowCount)inserted++;else already++;}
+  else{const r=await run('INSERT OR IGNORE INTO purchase_payables(invoice_id,installment_number,due_date,amount) VALUES(?,?,?,?)',[invoice.id,number,due,amount]);if(r.changes)inserted++;else already++;}
+ }
+ res.json({ok:true,invoice_id:invoice.id,inserted,already,invalid,message:`NF-e ${invoice.invoice_number||''} — ${invoice.supplier_name||'Fornecedor'}. ${inserted} parcela(s) recuperada(s); ${already} já existia(m); ${invalid} inválida(s) ignorada(s). Estoque e caixa não foram alterados.`});
+}catch(e){console.error('Recuperação de duplicatas:',e);res.status(500).json({error:'Não foi possível recuperar as duplicatas. Nenhuma alteração em estoque ou caixa foi solicitada.'});}});
 app.get('/api/admin/payables',auth,async(req,res)=>{try{const rows=await q(`SELECT p.id,p.invoice_id,p.installment_number,p.due_date,p.amount,p.status,p.paid_at,i.invoice_number,i.supplier_name FROM purchase_payables p JOIN purchase_invoices i ON i.id=p.invoice_id ORDER BY p.due_date ASC,p.id ASC`);res.json(rows);}catch(e){console.error('Agenda de pagamentos:',e);res.status(500).json({error:'Não foi possível carregar a agenda de pagamentos.'});}});
 app.post('/api/admin/payables/:id/paid',auth,async(req,res)=>{try{const id=Number(req.params.id);if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Parcela inválida.'});const row=await one('SELECT id,status FROM purchase_payables WHERE id='+(isPg?'$1':'?'),[id]);if(!row)return res.status(404).json({error:'Parcela não encontrada.'});if(row.status!=='paid')await run('UPDATE purchase_payables SET status=\'paid\',paid_at='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[nowBrazilIso(),id]);res.json({ok:true,message:'Parcela marcada como paga. Nenhum lançamento foi feito no caixa.'});}catch(e){console.error('Baixa de parcela:',e);res.status(500).json({error:'Não foi possível marcar a parcela como paga.'});}});
 app.get('/api/admin/purchases',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM purchase_invoices ORDER BY id DESC LIMIT 100'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as notas de compra.'})}});
