@@ -9,7 +9,6 @@ app.use(express.json({limit:'8mb'}));
 app.use(express.urlencoded({extended:true}));
 
 const PORT=process.env.PORT||3000;
-function nowBrazilIso(){return new Date(Date.now()-3*60*60*1000).toISOString().replace('Z','-03:00');}
 const ADMIN_PASSWORD=String(process.env.SENHA_DE_ADMINISTRADOR||process.env.ADMIN_PASSWORD||'reinaldo123').trim();
 const DELIVERY_FEE=Number(process.env.TAXA_ENTREGA||process.env.DELIVERY_FEE||process.env.TAXA_DE_ENTREGA||0);
 const PRINTER_BRIDGE_TOKEN=String(process.env.PRINTER_BRIDGE_TOKEN||'').trim();
@@ -29,7 +28,7 @@ function initSqlite(){
  CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT,customer_name TEXT NOT NULL,phone TEXT DEFAULT '',type TEXT NOT NULL DEFAULT 'balcao',address TEXT DEFAULT '',payment TEXT DEFAULT '',notes TEXT DEFAULT '',status TEXT NOT NULL DEFAULT 'novo',total REAL NOT NULL DEFAULT 0,command_no TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS order_items(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty REAL NOT NULL,unit_price REAL NOT NULL,total REAL NOT NULL);
  CREATE TABLE IF NOT EXISTS cash(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT NOT NULL,description TEXT NOT NULL,value REAL NOT NULL,payment TEXT DEFAULT '',order_id INTEGER,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
- CREATE TABLE IF NOT EXISTS commands(id INTEGER PRIMARY KEY AUTOINCREMENT,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total REAL DEFAULT 0,delivery_fee REAL NOT NULL DEFAULT 0,original_total REAL NOT NULL DEFAULT 0,discount_type TEXT DEFAULT '',discount_value REAL NOT NULL DEFAULT 0,discount_amount REAL NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,closed_at TEXT);
+ CREATE TABLE IF NOT EXISTS commands(id INTEGER PRIMARY KEY AUTOINCREMENT,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total REAL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,closed_at TEXT);
  CREATE TABLE IF NOT EXISTS command_items(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty REAL NOT NULL,unit_price REAL NOT NULL,total REAL NOT NULL);
  CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT DEFAULT '',address TEXT DEFAULT '',credit_limit REAL NOT NULL DEFAULT 0,fiado_authorized INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,notes TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS fiado_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,command_id INTEGER NOT NULL,customer TEXT NOT NULL,amount REAL NOT NULL,payment TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -48,7 +47,6 @@ function initSqlite(){
  CREATE TABLE IF NOT EXISTS technical_recipe_items(id INTEGER PRIMARY KEY AUTOINCREMENT,sale_product_id INTEGER NOT NULL,ingredient_id INTEGER NOT NULL,quantity REAL NOT NULL,unit TEXT NOT NULL,notes TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(sale_product_id,ingredient_id));
  CREATE TABLE IF NOT EXISTS recipe_stock_movements(id INTEGER PRIMARY KEY AUTOINCREMENT,source_type TEXT NOT NULL,source_item_id INTEGER NOT NULL,ingredient_id INTEGER NOT NULL,quantity REAL NOT NULL,unit TEXT NOT NULL,reversed INTEGER NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(source_type,source_item_id,ingredient_id));`);
  const purchaseCols=db.prepare('PRAGMA table_info(purchase_invoices)').all().map(c=>c.name); if(!purchaseCols.includes('xml_content')) db.exec("ALTER TABLE purchase_invoices ADD COLUMN xml_content TEXT DEFAULT ''");
-  const supplierCols=db.prepare('PRAGMA table_info(suppliers)').all().map(c=>c.name);for(const [col,def] of [['fantasy_name',"TEXT DEFAULT ''"],['state_registration',"TEXT DEFAULT ''"],['state_registration_subst',"TEXT DEFAULT ''"],['tax_regime',"TEXT DEFAULT ''"],['phone',"TEXT DEFAULT ''"],['email',"TEXT DEFAULT ''"],['street',"TEXT DEFAULT ''"],['number',"TEXT DEFAULT ''"],['complement',"TEXT DEFAULT ''"],['district',"TEXT DEFAULT ''"],['city',"TEXT DEFAULT ''"],['city_code',"TEXT DEFAULT ''"],['state',"TEXT DEFAULT ''"],['zip_code',"TEXT DEFAULT ''"],['country',"TEXT DEFAULT ''"],['country_code',"TEXT DEFAULT ''"]])if(!supplierCols.includes(col))db.exec(`ALTER TABLE suppliers ADD COLUMN ${col} ${def}`);
  // Migração segura dos campos usados pelo painel de produtos.
  const productCols=db.prepare('PRAGMA table_info(products)').all().map(c=>c.name);
  for(const [col,def] of [['internal_code','TEXT'],['stock_secondary','REAL DEFAULT 0'],['stock_secondary_unit',"TEXT DEFAULT ''"],['product_type',"TEXT NOT NULL DEFAULT 'venda'"],['supplier_id','INTEGER'],['barcode',"TEXT DEFAULT ''"],['brand',"TEXT DEFAULT ''"],['unit',"TEXT DEFAULT 'un'"],['cost_price','REAL DEFAULT 0'],['stock','REAL DEFAULT 0'],['min_stock','REAL DEFAULT 0'],['prepare_kitchen','INTEGER NOT NULL DEFAULT 0'],['print_site','INTEGER NOT NULL DEFAULT 1'],['print_command','INTEGER NOT NULL DEFAULT 0'],['sale_options',"TEXT DEFAULT '[]'"]]) if(!productCols.includes(col)) db.exec(`ALTER TABLE products ADD COLUMN ${col} ${def}`);
@@ -59,9 +57,7 @@ function initSqlite(){
  const orderCols=db.prepare('PRAGMA table_info(orders)').all().map(c=>c.name); if(!orderCols.includes('payment_confirmed')) db.exec('ALTER TABLE orders ADD COLUMN payment_confirmed INTEGER NOT NULL DEFAULT 0');
  for(const [col,def] of [['sale_label',"TEXT DEFAULT ''"],['stock_qty','REAL DEFAULT 0'],['stock_unit',"TEXT DEFAULT 'un'"]]){const cols=db.prepare('PRAGMA table_info(order_items)').all().map(c=>c.name);if(!cols.includes(col))db.exec(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`);}
  const commandCols=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['sale_label',"TEXT DEFAULT ''"],['stock_qty','REAL DEFAULT 0'],['stock_unit',"TEXT DEFAULT 'un'"],['stock_deducted','INTEGER NOT NULL DEFAULT 0']])if(!commandCols.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
- if(!commandCols.includes('kitchen_printed'))db.exec('ALTER TABLE command_items ADD COLUMN kitchen_printed INTEGER NOT NULL DEFAULT 0');
- const cmdCols2=db.prepare('PRAGMA table_info(commands)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TEXT'],['delivery_fee','REAL NOT NULL DEFAULT 0']])if(!cmdCols2.includes(col))db.exec(`ALTER TABLE commands ADD COLUMN ${col} ${def}`);
- const cmdDiscountCols=db.prepare('PRAGMA table_info(commands)').all().map(c=>c.name);for(const [col,def] of [['original_total','REAL NOT NULL DEFAULT 0'],['discount_type',"TEXT DEFAULT ''"],['discount_value','REAL NOT NULL DEFAULT 0'],['discount_amount','REAL NOT NULL DEFAULT 0']])if(!cmdDiscountCols.includes(col))db.exec(`ALTER TABLE commands ADD COLUMN ${col} ${def}`);
+ const cmdCols2=db.prepare('PRAGMA table_info(commands)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TEXT']])if(!cmdCols2.includes(col))db.exec(`ALTER TABLE commands ADD COLUMN ${col} ${def}`);
  const itemCols2=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['notes',"TEXT DEFAULT ''"]])if(!itemCols2.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
  const orderStockCols=db.prepare('PRAGMA table_info(orders)').all().map(c=>c.name);if(!orderStockCols.includes('stock_deducted'))db.exec('ALTER TABLE orders ADD COLUMN stock_deducted INTEGER NOT NULL DEFAULT 0');
  // Migração segura: bancos antigos podem ter fiado_payments sem a coluna customer.
@@ -76,12 +72,12 @@ function initSqlite(){
  return;
 }
 async function initPg(){
- const {Pool}=require('pg'); db=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('railway')?{rejectUnauthorized:false}:undefined,options:'-c timezone=America/Sao_Paulo'});
- await db.query(`CREATE TABLE IF NOT EXISTS products(id SERIAL PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'Outros',description TEXT DEFAULT '',price NUMERIC(12,2) NOT NULL DEFAULT 0,image TEXT DEFAULT '',active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,barcode TEXT DEFAULT '',brand TEXT DEFAULT '',unit TEXT DEFAULT 'un',cost_price NUMERIC(12,4) DEFAULT 0,stock NUMERIC(12,3) DEFAULT 0,min_stock NUMERIC(12,3) DEFAULT 0,prepare_kitchen BOOLEAN NOT NULL DEFAULT FALSE,product_type TEXT NOT NULL DEFAULT 'venda',supplier_id INTEGER,sale_options TEXT DEFAULT '[]');
+ const {Pool}=require('pg'); db=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('railway')?{rejectUnauthorized:false}:undefined});
+ await db.query(`CREATE TABLE IF NOT EXISTS products(id SERIAL PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'Outros',description TEXT DEFAULT '',price NUMERIC(12,2) NOT NULL DEFAULT 0,image TEXT DEFAULT '',active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,barcode TEXT DEFAULT '',brand TEXT DEFAULT '',unit TEXT DEFAULT 'un',cost_price NUMERIC(12,2) DEFAULT 0,stock NUMERIC(12,3) DEFAULT 0,min_stock NUMERIC(12,3) DEFAULT 0,prepare_kitchen BOOLEAN NOT NULL DEFAULT FALSE,product_type TEXT NOT NULL DEFAULT 'venda',supplier_id INTEGER,sale_options TEXT DEFAULT '[]');
  CREATE TABLE IF NOT EXISTS orders(id SERIAL PRIMARY KEY,customer_name TEXT NOT NULL,phone TEXT DEFAULT '',type TEXT NOT NULL DEFAULT 'balcao',address TEXT DEFAULT '',payment TEXT DEFAULT '',notes TEXT DEFAULT '',status TEXT NOT NULL DEFAULT 'novo',total NUMERIC(12,2) NOT NULL DEFAULT 0,command_no TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS order_items(id SERIAL PRIMARY KEY,order_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty NUMERIC(12,2) NOT NULL,unit_price NUMERIC(12,2) NOT NULL,total NUMERIC(12,2) NOT NULL);
  CREATE TABLE IF NOT EXISTS cash(id SERIAL PRIMARY KEY,type TEXT NOT NULL,description TEXT NOT NULL,value NUMERIC(12,2) NOT NULL,payment TEXT DEFAULT '',order_id INTEGER,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
- CREATE TABLE IF NOT EXISTS commands(id SERIAL PRIMARY KEY,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total NUMERIC(12,2) DEFAULT 0,delivery_fee NUMERIC(12,2) NOT NULL DEFAULT 0,original_total NUMERIC(12,2) NOT NULL DEFAULT 0,discount_type TEXT DEFAULT '',discount_value NUMERIC(12,2) NOT NULL DEFAULT 0,discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,closed_at TIMESTAMP);
+ CREATE TABLE IF NOT EXISTS commands(id SERIAL PRIMARY KEY,number TEXT UNIQUE NOT NULL,customer TEXT DEFAULT '',status TEXT DEFAULT 'aberta',payment TEXT DEFAULT '',total NUMERIC(12,2) DEFAULT 0,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,closed_at TIMESTAMP);
  CREATE TABLE IF NOT EXISTS command_items(id SERIAL PRIMARY KEY,command_id INTEGER NOT NULL,product_id INTEGER,name TEXT NOT NULL,qty NUMERIC(12,2) NOT NULL,unit_price NUMERIC(12,2) NOT NULL,total NUMERIC(12,2) NOT NULL);
  CREATE TABLE IF NOT EXISTS customers(id SERIAL PRIMARY KEY,name TEXT NOT NULL,phone TEXT DEFAULT '',address TEXT DEFAULT '',credit_limit NUMERIC(12,2) NOT NULL DEFAULT 0,fiado_authorized BOOLEAN NOT NULL DEFAULT FALSE,active BOOLEAN NOT NULL DEFAULT TRUE,notes TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS fiado_payments(id SERIAL PRIMARY KEY,command_id INTEGER NOT NULL,customer TEXT NOT NULL,amount NUMERIC(12,2) NOT NULL,payment TEXT NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
@@ -92,10 +88,8 @@ async function initPg(){
  await db.query("CREATE TABLE IF NOT EXISTS pickup_sale_items(id SERIAL PRIMARY KEY,sale_id INTEGER NOT NULL,product_id INTEGER NOT NULL,product_name TEXT NOT NULL,qty NUMERIC(12,2) NOT NULL,unit_price NUMERIC(12,2) NOT NULL,total NUMERIC(12,2) NOT NULL,sale_label TEXT DEFAULT '',stock_qty NUMERIC(12,4) DEFAULT 0,stock_unit TEXT DEFAULT 'un')");
  await db.query("CREATE TABLE IF NOT EXISTS pickup_tickets(id SERIAL PRIMARY KEY,sale_id INTEGER NOT NULL,sale_item_id INTEGER NOT NULL,product_id INTEGER NOT NULL,product_name TEXT NOT NULL,ticket_no INTEGER NOT NULL,ticket_total INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',redeemed_by TEXT DEFAULT '',redeemed_at TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(sale_item_id,ticket_no))");
  await db.query("CREATE TABLE IF NOT EXISTS suppliers(id SERIAL PRIMARY KEY,name TEXT NOT NULL,cnpj TEXT UNIQUE NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
- for(const col of ['fantasy_name','state_registration','state_registration_subst','tax_regime','phone','email','street','number','complement','district','city','city_code','state','zip_code','country','country_code'])await db.query(`ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS ${col} TEXT DEFAULT ''`);
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoices(id SERIAL PRIMARY KEY,access_key TEXT UNIQUE NOT NULL,invoice_number TEXT DEFAULT '',series TEXT DEFAULT '',supplier_name TEXT DEFAULT '',supplier_cnpj TEXT DEFAULT '',issue_date TEXT DEFAULT '',total NUMERIC(12,2) NOT NULL DEFAULT 0,xml_content TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("ALTER TABLE command_payments ADD COLUMN IF NOT EXISTS customer TEXT DEFAULT ''");
- for(const [col,def] of [['original_total','NUMERIC(12,2) NOT NULL DEFAULT 0'],['discount_type',"TEXT DEFAULT ''"],['discount_value','NUMERIC(12,2) NOT NULL DEFAULT 0'],['discount_amount','NUMERIC(12,2) NOT NULL DEFAULT 0']])await db.query(`ALTER TABLE commands ADD COLUMN IF NOT EXISTS ${col} ${def}`);
  await db.query("ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS xml_content TEXT DEFAULT ''");
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty NUMERIC(12,4) DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price NUMERIC(12,4) DEFAULT 0,line_total NUMERIC(12,2) DEFAULT 0,stock_qty NUMERIC(12,4) DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("CREATE TABLE IF NOT EXISTS inventory_movements(id SERIAL PRIMARY KEY,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity NUMERIC(12,4) NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total NUMERIC(12,2) DEFAULT 0,description TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
@@ -114,8 +108,7 @@ async function initPg(){
  await db.query("CREATE TABLE IF NOT EXISTS technical_recipe_items(id SERIAL PRIMARY KEY,sale_product_id INTEGER NOT NULL,ingredient_id INTEGER NOT NULL,quantity NUMERIC(14,4) NOT NULL,unit TEXT NOT NULL,notes TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(sale_product_id,ingredient_id))");
  await db.query("CREATE TABLE IF NOT EXISTS recipe_stock_movements(id SERIAL PRIMARY KEY,source_type TEXT NOT NULL,source_item_id INTEGER NOT NULL,ingredient_id INTEGER NOT NULL,quantity NUMERIC(14,4) NOT NULL,unit TEXT NOT NULL,reversed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(source_type,source_item_id,ingredient_id))");
  await db.query("ALTER TABLE products ADD COLUMN IF NOT EXISTS unit TEXT DEFAULT 'un'");
- await db.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price NUMERIC(12,4) DEFAULT 0');
- await db.query('ALTER TABLE products ALTER COLUMN cost_price TYPE NUMERIC(12,4) USING cost_price::NUMERIC(12,4)');
+ await db.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price NUMERIC(12,2) DEFAULT 0');
  await db.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS stock NUMERIC(12,3) DEFAULT 0');
  await db.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS min_stock NUMERIC(12,3) DEFAULT 0');
  await db.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS prepare_kitchen BOOLEAN NOT NULL DEFAULT FALSE');
@@ -130,8 +123,8 @@ async function initPg(){
  // Migração segura para instalações PostgreSQL já existentes.
  await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_confirmed BOOLEAN NOT NULL DEFAULT FALSE');
  await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE');
- for(const t of ['order_items','command_items']){await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS sale_label TEXT DEFAULT ''`);await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS stock_qty NUMERIC(12,4) DEFAULT 0`);await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS stock_unit TEXT DEFAULT 'un'`);} await db.query('ALTER TABLE command_items ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE'); await db.query('ALTER TABLE command_items ADD COLUMN IF NOT EXISTS kitchen_printed BOOLEAN NOT NULL DEFAULT FALSE');
- for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TIMESTAMP'],['delivery_fee','NUMERIC(12,2) NOT NULL DEFAULT 0']])await db.query(`ALTER TABLE commands ADD COLUMN IF NOT EXISTS ${col} ${def}`);
+ for(const t of ['order_items','command_items']){await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS sale_label TEXT DEFAULT ''`);await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS stock_qty NUMERIC(12,4) DEFAULT 0`);await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS stock_unit TEXT DEFAULT 'un'`);} await db.query('ALTER TABLE command_items ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE');
+ for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TIMESTAMP']])await db.query(`ALTER TABLE commands ADD COLUMN IF NOT EXISTS ${col} ${def}`);
  for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['notes',"TEXT DEFAULT ''"]])await db.query(`ALTER TABLE command_items ADD COLUMN IF NOT EXISTS ${col} ${def}`);
  await db.query("ALTER TABLE fiado_payments ADD COLUMN IF NOT EXISTS customer TEXT NOT NULL DEFAULT ''");
  const c=await db.query('SELECT COUNT(*) c FROM products');
@@ -149,74 +142,20 @@ async function one(sql,args=[]){if(isPg){const r=await db.query(sql,args);return
 async function run(sql,args=[]){if(isPg){const r=await db.query(sql,args.map(v=>v===undefined?null:v));return {lastID:r.rows[0]?.id,changes:r.rowCount};}const safeArgs=args.map(v=>v===undefined?null:(typeof v==='boolean'?(v?1:0):(typeof v==='number'&&!Number.isFinite(v)?null:v)));const r=db.prepare(sql).run(...safeArgs);return {lastID:r.lastInsertRowid,changes:r.changes};}
 function placeholders(n,start=1){return Array.from({length:n},(_,i)=>'$'+(i+start)).join(',');}
 async function commandFiadoBalance(command, customerName=''){
- // Normalização restrita ao cálculo do fiado: remove acentos e espaços excedentes
- // sem alterar a função normText usada pelas demais partes do sistema.
- const normalizeFiadoCustomer=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
  const legacy=String(command.payment||'').toLowerCase()==='fiado';
  const mixed=String(command.payment||'').toLowerCase()==='misto';
- const target=normalizeFiadoCustomer(customerName||command.customer||'');
+ const target=String(customerName||command.customer||'').trim();
  let original=0;
- if(legacy){
-  // Mesmo quando a comanda tem um único pagamento fiado, o responsável
-  // selecionado fica registrado em command_payments.customer. O campo
-  // commands.customer pode conter apenas o nome de quem abriu a comanda.
-  const parts=await q('SELECT amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[command.id]);
-  if(parts.length){
-   original=parts.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
-  }else if(!target || target===normalizeFiadoCustomer(command.customer||'')){
-   // Compatibilidade com comandas antigas sem detalhamento em command_payments.
-   original=Number(command.total||0);
-  }
- }
+ if(legacy){ if(!target || normText(target)===normText(command.customer||'')) original=Number(command.total||0); }
  else if(mixed){
   const parts=await q('SELECT amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[command.id]);
-  original=parts.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
+  original=parts.filter(row=>!target || normText(row.customer||command.customer||'')===normText(target)).reduce((sum,row)=>sum+Number(row.amount||0),0);
  }
  if(original<=0)return 0;
  const received=await q('SELECT amount,customer FROM fiado_payments WHERE command_id='+(isPg?'$1':'?'),[command.id]);
- const receivedForCustomer=received.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
+ const receivedForCustomer=received.filter(row=>!target || normText(row.customer||command.customer||'')===normText(target)).reduce((sum,row)=>sum+Number(row.amount||0),0);
  return Math.max(0,Math.round((original-receivedForCustomer)*100)/100);
 }
-
-// Envio automático do comprovante individual de fiado via WhatsApp Business Cloud API.
-// Falhas de WhatsApp são registradas no log e nunca desfazem/impedem o fechamento da comanda.
-async function makeFiadoPdf(payload){
- const PDFDocument=require('pdfkit');
- return await new Promise((resolve,reject)=>{try{const doc=new PDFDocument({size:'A4',margin:42});const chunks=[];doc.on('data',x=>chunks.push(x));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
-  // Sem inserir imagem no PDF automático: evita falha 'Unknown image format' e mantém envio independente do logo.
-  doc.fontSize(18).text('COMPROVANTE INDIVIDUAL DE FIADO',{align:'center'});doc.moveDown(1.5);doc.fontSize(11);
-  doc.text('Cliente responsável: '+String(payload.fiadoCustomer||payload.customer||'—'));
-  doc.text('Comanda: '+String(payload.number||payload.command_number||payload.commandId||'—'));
-  doc.text('Data: '+String(payload.created_at||payload.closed_at||new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})));
-  doc.moveDown();doc.fontSize(12).text('Itens da comanda',{underline:true});doc.moveDown(.4);doc.fontSize(10);
-  for(const item of (payload.items||[])){doc.text(`${item.qty||1} x ${item.name||item.sale_label||'Produto'} — ${Number(item.unit_price||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} — ${Number(item.total||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}`);}
-  doc.moveDown();if(Number(payload.delivery_fee||0)>0)doc.text('Taxa de entrega: '+Number(payload.delivery_fee).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}));
-  doc.fontSize(13).text('VALOR DE RESPONSABILIDADE INDIVIDUAL: '+Number(payload.responsibility_amount||payload.fiadoAmount||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),{bold:true});
-  doc.moveDown();doc.fontSize(9).text('Este documento registra consumo lançado no fiado. NÃO é comprovante de pagamento. O valor destacado corresponde somente à responsabilidade deste cliente, não aos valores de outros responsáveis na mesma comanda.');doc.end();
- }catch(e){reject(e)}});
-}
-async function sendFiadoWhatsApp(customer,payload){
- const token=String(process.env.WHATSAPP_TOKEN||'').trim(),phoneId=String(process.env.WHATSAPP_PHONE_NUMBER_ID||'').trim();
- if(!token||!phoneId)throw new Error('Credenciais WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID não configuradas no Railway.');
- let phone=String(customer.phone||'').replace(/\D/g,'');if(phone.startsWith('0'))phone=phone.slice(1);if(!phone.startsWith('55'))phone='55'+phone;
- if(phone.length<12||phone.length>13)throw new Error('Telefone do cliente inválido ou incompleto no cadastro.');
- const version=String(process.env.WHATSAPP_API_VERSION||'v21.0').trim();const base=`https://graph.facebook.com/${version}/${phoneId}`;const pdf=await makeFiadoPdf(payload);
- const form=new FormData();form.append('messaging_product','whatsapp');form.append('file',new Blob([pdf],{type:'application/pdf'}),'Comprovante_Fiado_Comanda_'+String(payload.number||payload.commandId||'').replace(/[^a-zA-Z0-9_-]/g,'')+'.pdf');
- // Mensagem neutra e informativa, sem cobrança ou pedido de pagamento.
- const infoMsg={messaging_product:'whatsapp',to:phone,type:'text',text:{body:'Olá! Segue em anexo o comprovante informativo dos itens lançados no fiado da comanda '+String(payload.number||'')+'. O documento destaca somente o valor de responsabilidade deste cliente. Esta mensagem é apenas para registro e conferência.'}};
- const infoRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(infoMsg)});
- const infoSent=await infoRes.json();if(!infoRes.ok)throw new Error('Falha no envio da mensagem informativa WhatsApp: '+JSON.stringify(infoSent));
- const mediaRes=await fetch(base+'/media',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const media=await mediaRes.json();if(!mediaRes.ok||!media.id)throw new Error('Falha no upload do PDF ao WhatsApp: '+JSON.stringify(media));
- const msg={messaging_product:'whatsapp',to:phone,type:'document',document:{id:media.id,filename:'Comprovante_Fiado.pdf',caption:'Comprovante individual informativo — comanda '+String(payload.number||'')}};
- const sendRes=await fetch(base+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(msg)});const sent=await sendRes.json();if(!sendRes.ok)throw new Error('Falha no envio WhatsApp do PDF: '+JSON.stringify(sent));return {textMessageId:infoSent.messages?.[0]?.id||null,documentMessageId:sent.messages?.[0]?.id||null,textApiResponse:infoSent,documentApiResponse:sent};
-}
-async function autoSendFiadoReceipts(commandId,command,items,parts){
- for(const part of parts){try{const customers=await q('SELECT * FROM customers');const customer=customers.find(x=>normText(x.name)===normText(part.customer));if(!customer)throw new Error('Cliente não encontrado no cadastro: '+part.customer);
-  const payload={receiptType:'fiado_individual',title:'COMPROVANTE INDIVIDUAL DE FIADO',commandId,number:command.number,customer:command.customer||'',fiadoCustomer:customer.name,fiadoAmount:Number(part.amount),responsibility_amount:Number(part.amount),items:items.map(x=>({name:x.name,qty:x.qty,unit_price:x.unit_price,total:x.total})),delivery_fee:Number(command.delivery_fee||0),total:Number(command.total||0),created_at:command.closed_at||new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),notes:'Consumo lançado no fiado; não é comprovante de pagamento.'};
-  const result=await sendFiadoWhatsApp(customer,payload);console.log('WhatsApp API aceitou envio fiado',commandId,customer.name,'texto_id=',result.textMessageId||'sem_id','pdf_id=',result.documentMessageId||'sem_id','destino_final_4=',String(customer.phone||'').replace(/\\D/g,'').slice(-4),'STATUS_ENTREGA_PENDENTE_WEBHOOK');
- }catch(e){console.error('WhatsApp comprovante fiado: envio não concluído para',part.customer,'comanda',commandId,e.message);}}
-}
-
 function normText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
 function isSandwichProduct(product){
  const category=normText(product?.category||'');
@@ -245,17 +184,7 @@ async function saveSandwichLimit(value){
  else{await run('INSERT INTO app_settings(setting_key,setting_value) VALUES(?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value',['sandwich_limit',String(limit)]);}
  return limit;
 }
-function productNumber(v){
- if(v===undefined||v===null||String(v).trim()==='')return 0;
- if(typeof v==='number')return Number.isFinite(v)?v:NaN;
- let s=String(v).trim().replace(/\s/g,'');
- const comma=s.lastIndexOf(','),dot=s.lastIndexOf('.');
- if(comma>=0&&dot>=0){
-  if(comma>dot)s=s.replace(/\./g,'').replace(',','.');
-  else s=s.replace(/,/g,'');
- }else if(comma>=0)s=s.replace(',','.');
- return Number(s);
-}
+function productNumber(v){if(v===undefined||v===null||String(v).trim()==='')return 0;if(typeof v==='number')return Number.isFinite(v)?v:NaN;const s=String(v).trim().replace(/\s/g,'').replace(',','.');return Number(s);}
 function parseSaleOptions(product){try{const v=product?.sale_options;const a=Array.isArray(v)?v:JSON.parse(v||'[]');return Array.isArray(a)?a.filter(x=>x&&String(x.key||'').trim()&&Number(x.factor)>0&&Number(x.price)>=0):[]}catch(_){return []}}
 function normalizePurchasePackageUnit(value){return String(value||'').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.]/g,'')}
 function isCigaretteProduct(product){return /cigarro|cigarrete|cigarette/i.test(String(product?.name||''))||/cigarros?\s+e\s+tabacaria/i.test(String(product?.category||''))}
@@ -343,54 +272,20 @@ async function restoreSaleInventory(...args){return withInventoryLock(()=>restor
 
 
 app.get('/api/health',(req,res)=>res.json({ok:true,version:'4.0.0',database:isPg?'postgres':'sqlite',adminConfigured:Boolean(process.env.SENHA_DE_ADMINISTRADOR||process.env.ADMIN_PASSWORD)}));
-async function enqueuePrint(jobKey,kind,payload){try{const key=String(jobKey),printPayload={companyName:'ESPETINHO DO REINALDO',cnpj:'48.508.407/0001-50',...payload},data=JSON.stringify(printPayload);if(isPg)await db.query('INSERT INTO print_jobs(job_key,kind,payload) VALUES($1,$2,$3) ON CONFLICT(job_key) DO NOTHING',[key,kind,data]);else await run('INSERT OR IGNORE INTO print_jobs(job_key,kind,payload) VALUES(?,?,?)',[key,kind,data]);return true;}catch(e){console.error('Falha ao criar trabalho de impressão:',e);return false}}
+async function enqueuePrint(jobKey,kind,payload){try{const key=String(jobKey),printPayload={companyName:'ESPETINHO DO REINALDO',cnpj:'48.508.407/0001-50',...payload},data=JSON.stringify(printPayload);if(isPg)await db.query('INSERT INTO print_jobs(job_key,kind,payload) VALUES($1,$2,$3) ON CONFLICT(job_key) DO NOTHING',[key,kind,data]);else await run('INSERT OR IGNORE INTO print_jobs(job_key,kind,payload) VALUES(?,?,?)',[key,kind,data]);}catch(e){console.error('Falha ao criar trabalho de impressão:',e)}}
 function bridgeAuth(req,res,next){if(!PRINTER_BRIDGE_TOKEN)return res.status(503).json({error:'PRINTER_BRIDGE_TOKEN não configurado no servidor'});if(String(req.headers['x-printer-token']||'')!==PRINTER_BRIDGE_TOKEN)return res.status(401).json({error:'Token da impressora inválido'});next()}
 app.get('/api/printer/next',bridgeAuth,async(req,res)=>{try{let job;if(isPg){const r=await db.query("UPDATE print_jobs SET status='printing',attempts=attempts+1,claimed_at=CURRENT_TIMESTAMP WHERE id=(SELECT id FROM print_jobs WHERE status='pending' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *");job=r.rows[0]}else{const candidate=await one("SELECT * FROM print_jobs WHERE status='pending' ORDER BY id LIMIT 1");if(candidate){await run("UPDATE print_jobs SET status='printing',attempts=attempts+1,claimed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",[candidate.id]);job=await one("SELECT * FROM print_jobs WHERE id=? AND status='printing'",[candidate.id])}}if(!job)return res.status(204).end();res.json({...job,payload:JSON.parse(job.payload)})}catch(e){console.error('Fila de impressão:',e);res.status(500).json({error:'Falha ao consultar fila'})}});
 app.post('/api/printer/:id/ack',bridgeAuth,async(req,res)=>{try{const id=Number(req.params.id),ok=req.body.ok===true,status=ok?'printed':'pending',error=String(req.body.error||'').slice(0,500);if(isPg)await db.query('UPDATE print_jobs SET status=$1,printed_at=CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE printed_at END,last_error=$3 WHERE id=$4',[status,ok,error,id]);else await run('UPDATE print_jobs SET status=?,printed_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE printed_at END,last_error=? WHERE id=?',[status,ok?1:0,error,id]);res.json({ok:true})}catch(e){res.status(500).json({error:'Falha ao confirmar impressão'})}});
-app.get('/api/admin/customers/:id/receipts',auth,async(req,res)=>{try{
- const id=Number(req.params.id),customer=await one('SELECT * FROM customers WHERE id='+(isPg?'$1':'?'),[id]);
- if(!customer)return res.status(404).json({error:'Cliente não encontrado.'});
- const rows=await q('SELECT id,command_id,customer_name,fiado_amount,payload,created_at FROM command_receipts WHERE customer_id='+(isPg?'$1':'?')+' ORDER BY id DESC',[id]);
- const result=[];
- for(const r of rows){
-  const payload=JSON.parse(r.payload);
-  // A conta individual mantém todos os produtos da comanda original, mas atribui
-  // somente a parcela de fiado deste cliente, nunca o total pago por terceiros.
-  const parts=await q('SELECT payment,amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[r.command_id]);
-  const ownFiado=parts.filter(p=>String(p.payment||'').toLowerCase()==='fiado'&&normText(p.customer||'')===normText(r.customer_name||customer.name));
-  const amount=ownFiado.length?ownFiado.reduce((sum,p)=>sum+Number(p.amount||0),0):Number(r.fiado_amount||0);
-  payload.receiptType='fiado_individual';payload.fiadoCustomer=r.customer_name||customer.name;payload.fiadoAmount=amount;payload.responsibility_amount=amount;payload.payment='fiado';
-  payload.payment_details=[{payment:'fiado',amount,customer:r.customer_name||customer.name}];
-  const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[r.command_id]);
-  const remaining=command?await commandFiadoBalance(command,r.customer_name||customer.name):amount;
-  const paid=Math.max(0,Math.round((amount-remaining)*100)/100);
-  const status=remaining<=0.01?'paga':paid>0.01?'parcial':'aberta';
-  result.push({...r,fiado_amount:amount,paid,remaining,status,payload});
- }
- res.json(result);
-}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar os comprovantes do cliente.'})}});
+app.get('/api/admin/customers/:id/receipts',auth,async(req,res)=>{try{const id=Number(req.params.id);const customer=await one('SELECT * FROM customers WHERE id='+(isPg?'$1':'?'),[id]);if(!customer)return res.status(404).json({error:'Cliente não encontrado.'});const rows=await q('SELECT id,command_id,customer_name,fiado_amount,payload,created_at FROM command_receipts WHERE customer_id='+(isPg?'$1':'?')+' ORDER BY id DESC',[id]);res.json(rows.map(r=>({...r,payload:JSON.parse(r.payload)})));}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar os comprovantes do cliente.'})}});
 app.post('/api/admin/customers/:id/receipts/:receiptId/print',auth,async(req,res)=>{try{const customerId=Number(req.params.id),receiptId=Number(req.params.receiptId);const row=await one('SELECT * FROM command_receipts WHERE id='+(isPg?'$1':'?')+' AND customer_id='+(isPg?'$2':'?'),[receiptId,customerId]);if(!row)return res.status(404).json({error:'Comprovante não encontrado.'});const payload=JSON.parse(row.payload);await enqueuePrint('reprint-customer-receipt-'+row.id+'-'+Date.now(),'receipt',payload);res.json({ok:true});}catch(e){console.error(e);res.status(500).json({error:'Não foi possível reimprimir o comprovante.'})}});
-function groupCommandPrintItems(items){
- const grouped=new Map(),result=[];
- for(const item of (Array.isArray(items)?items:[])){
-  const code=String(item.internal_code||'').trim().toUpperCase();
-  const price=Number(item.unit_price||0);
-  if(!code){result.push({...item});continue;}
-  const key=code+'|'+price.toFixed(4);
-  const current=grouped.get(key);
-  if(current){current.qty=Number(current.qty||0)+Number(item.qty||0);current.total=Number(current.total||0)+Number(item.total||0);}
-  else{const copy={...item,qty:Number(item.qty||0),total:Number(item.total||0)};grouped.set(key,copy);result.push(copy);}
- }
- return result;
-}
 app.post('/api/admin/print/command/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
  if(!c)return res.status(404).json({error:'Comanda não encontrada'});
- const items=await q('SELECT ci.*,p.internal_code FROM command_items ci LEFT JOIN products p ON p.id=ci.product_id WHERE ci.command_id='+(isPg?'$1':'?')+' ORDER BY ci.id',[id]);
+ const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
  let payments=await q('SELECT payment,amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
  if(!payments.length&&c.payment)payments=[{payment:c.payment,amount:Number(c.total||0),customer:c.customer||''}];
  const stage=String(req.body.stage||'conferencia');
- const deliveryFee=Number(c.delivery_fee||0);const basePayload={title:stage==='paga'?'COMPROVANTE DE VENDA':'CONFERÊNCIA DE CONTA',stage,command:c.number,customer:c.customer||'',items:groupCommandPrintItems(items),subtotal:Math.max(0,Number(c.original_total||c.total||0)-deliveryFee),delivery_fee:deliveryFee,original_total:Number(c.original_total||c.total||0),discount_type:c.discount_type||'',discount_value:Number(c.discount_value||0),discount_amount:Number(c.discount_amount||0),total:Number(c.total||0),payment:c.payment||'Pendente',payments,notes:Number(c.discount_amount||0)>0?('Valor original: R$ '+Number(c.original_total||0).toFixed(2)+' | Desconto: R$ '+Number(c.discount_amount||0).toFixed(2)+' | Total final: R$ '+Number(c.total||0).toFixed(2)):'',created_at:c.closed_at||c.created_at};
+ const basePayload={title:stage==='paga'?'COMPROVANTE DE VENDA':'CONFERÊNCIA DE CONTA',stage,command:c.number,customer:c.customer||'',items,total:Number(c.total||0),payment:c.payment||'Pendente',payments,created_at:c.closed_at||c.created_at};
  const key='command-'+(stage==='paga'?'receipt':'bill')+'-'+id+'-'+Date.now();
  await enqueuePrint(key,stage==='paga'?'receipt':'bill',basePayload);
  let individualCount=0;
@@ -400,7 +295,7 @@ app.post('/api/admin/print/command/:id',auth,async(req,res)=>{try{
   for(const part of fiadoParts){
    const customer=customers.find(x=>normText(x.name)===normText(part.customer));
    if(!customer)continue;
-   const individual={...basePayload,receiptType:'fiado_individual',fiadoCustomer:customer.name,fiadoAmount:Number(part.amount||0),responsibility_amount:Number(part.amount||0),payment:'fiado',payment_details:[{payment:'fiado',amount:Number(part.amount||0),customer:customer.name}],title:'COMPROVANTE INDIVIDUAL DE FIADO'};
+   const individual={...basePayload,receiptType:'fiado_individual',fiadoCustomer:customer.name,fiadoAmount:Number(part.amount||0),title:'COMPROVANTE INDIVIDUAL DE FIADO'};
    const archived=await one('SELECT id FROM command_receipts WHERE command_id='+(isPg?'$1':'?')+' AND customer_id='+(isPg?'$2':'?'),[id,customer.id]);
    if(!archived)await run('INSERT INTO command_receipts(command_id,customer_id,customer_name,fiado_amount,payload) VALUES('+(isPg?'$1,$2,$3,$4,$5':'?,?,?,?,?')+')',[id,customer.id,customer.name,Number(part.amount||0),JSON.stringify(individual)]);
    await enqueuePrint('command-'+id+'-fiado-customer-'+customer.id+'-'+Date.now(),'receipt',individual);
@@ -415,26 +310,8 @@ app.get('/api/admin/sandwich-capacity',auth,async(req,res)=>{try{res.json(await 
 app.put('/api/admin/sandwich-capacity',auth,async(req,res)=>{try{const limit=await saveSandwichLimit(req.body?.sandwich_limit);res.json({ok:true,...await getSandwichCapacity()})}catch(e){res.status(400).json({error:e.message||'Não foi possível salvar o limite.'})}});
 app.get('/api/products',async(req,res)=>{try{const rows=await q('SELECT * FROM products WHERE active = '+(isPg?'true':'1')+" AND COALESCE(product_type,'venda') <> 'insumo' ORDER BY category,name");res.json(rows);}catch(e){res.status(500).json({error:e.message})}});
 app.get('/api/admin/suppliers',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM suppliers ORDER BY name'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar fornecedores.'})}});
-const supplierDataFields=['fantasy_name','state_registration','state_registration_subst','tax_regime','phone','email','street','number','complement','district','city','city_code','state','zip_code','country','country_code'];
-function supplierBodyData(body){const out={name:String(body.name||'').trim(),cnpj:String(body.cnpj||'').replace(/\D/g,'')};for(const f of supplierDataFields)out[f]=String(body[f]||'').trim();return out;}
-app.post('/api/admin/suppliers',auth,async(req,res)=>{try{
- const d=supplierBodyData(req.body||{});if(!d.name||d.cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});
- const cols=['name','cnpj',...supplierDataFields],vals=cols.map(k=>d[k]);
- if(isPg){const placeholders=cols.map((_,i)=>'$'+(i+1)).join(',');const updates=['name',...supplierDataFields].map(k=>`${k}=COALESCE(NULLIF(EXCLUDED.${k},''),suppliers.${k})`).join(',');const r=await db.query(`INSERT INTO suppliers(${cols.join(',')}) VALUES(${placeholders}) ON CONFLICT(cnpj) DO UPDATE SET ${updates} RETURNING *`,vals);res.json({ok:true,supplier:r.rows[0],message:'Fornecedor cadastrado/atualizado.'});}
- else{const placeholders=cols.map(()=>'?').join(',');const updates=['name',...supplierDataFields].map(k=>`${k}=CASE WHEN excluded.${k}<>'' THEN excluded.${k} ELSE suppliers.${k} END`).join(',');await run(`INSERT INTO suppliers(${cols.join(',')}) VALUES(${placeholders}) ON CONFLICT(cnpj) DO UPDATE SET ${updates}`,vals);res.json({ok:true,supplier:await one('SELECT * FROM suppliers WHERE cnpj=?',[d.cnpj]),message:'Fornecedor cadastrado/atualizado.'});}
-}catch(e){console.error(e);res.status(500).json({error:'Não foi possível cadastrar o fornecedor.'})}});
-app.put('/api/admin/suppliers/:id',auth,async(req,res)=>{try{
- const id=Number(req.params.id),d=supplierBodyData(req.body||{});if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Fornecedor inválido.'});if(!d.name||d.cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});
- const cols=['name','cnpj',...supplierDataFields];
- if(isPg){const sets=cols.map((k,i)=>`${k}=$${i+1}`).join(',');const r=await db.query(`UPDATE suppliers SET ${sets} WHERE id=$${cols.length+1} RETURNING *`,[...cols.map(k=>d[k]),id]);if(!r.rows[0])return res.status(404).json({error:'Fornecedor não encontrado.'});res.json({ok:true,supplier:r.rows[0],message:'Fornecedor atualizado com sucesso.'});}
- else{const sets=cols.map(k=>`${k}=?`).join(',');const exists=await one('SELECT id FROM suppliers WHERE id=?',[id]);if(!exists)return res.status(404).json({error:'Fornecedor não encontrado.'});await run(`UPDATE suppliers SET ${sets} WHERE id=?`,[...cols.map(k=>d[k]),id]);res.json({ok:true,supplier:await one('SELECT * FROM suppliers WHERE id=?',[id]),message:'Fornecedor atualizado com sucesso.'});}
-}catch(e){if(String(e.message||'').toLowerCase().includes('unique')||String(e.message||'').toLowerCase().includes('duplicate'))return res.status(409).json({error:'Já existe outro fornecedor cadastrado com esse CNPJ.'});console.error(e);res.status(500).json({error:'Não foi possível atualizar o fornecedor.'})}});
-app.get('/api/admin/suppliers/:id/invoices',auth,async(req,res)=>{try{
- const id=Number(req.params.id);if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Fornecedor inválido.'});
- const supplier=await one('SELECT id,cnpj,name FROM suppliers WHERE id='+(isPg?'$1':'?'),[id]);if(!supplier)return res.status(404).json({error:'Fornecedor não encontrado.'});
- const rows=await q('SELECT id,invoice_number,series,issue_date,total,created_at,supplier_name,supplier_cnpj FROM purchase_invoices WHERE supplier_cnpj='+(isPg?'$1':'?')+' ORDER BY COALESCE(issue_date,created_at) DESC,id DESC',[supplier.cnpj]);
- res.json(rows);
-}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar o histórico deste fornecedor.'})}});
+app.post('/api/admin/suppliers',auth,async(req,res)=>{try{const name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let row;if(isPg){const r=await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name RETURNING *',[name,cnpj]);row=r.rows[0]}else{await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[name,cnpj]);row=await one('SELECT * FROM suppliers WHERE cnpj=?',[cnpj])}res.json({ok:true,supplier:row,message:'Fornecedor cadastrado/atualizado.'})}catch(e){console.error(e);res.status(500).json({error:'Não foi possível cadastrar o fornecedor.'})}});
+app.put('/api/admin/suppliers/:id',auth,async(req,res)=>{try{const id=Number(req.params.id),name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Fornecedor inválido.'});if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let result;if(isPg){result=await db.query('UPDATE suppliers SET name=$1,cnpj=$2 WHERE id=$3 RETURNING *',[name,cnpj,id]);if(!result.rows[0])return res.status(404).json({error:'Fornecedor não encontrado.'});res.json({ok:true,supplier:result.rows[0],message:'Fornecedor atualizado com sucesso.'});}else{const existing=await one('SELECT id FROM suppliers WHERE id=?',[id]);if(!existing)return res.status(404).json({error:'Fornecedor não encontrado.'});await run('UPDATE suppliers SET name=?,cnpj=? WHERE id=?',[name,cnpj,id]);res.json({ok:true,supplier:await one('SELECT * FROM suppliers WHERE id=?',[id]),message:'Fornecedor atualizado com sucesso.'});}}catch(e){if(String(e.message||'').toLowerCase().includes('unique')||String(e.message||'').toLowerCase().includes('duplicate'))return res.status(409).json({error:'Já existe outro fornecedor cadastrado com esse CNPJ.'});console.error(e);res.status(500).json({error:'Não foi possível atualizar o fornecedor.'})}});
 app.get('/api/admin/purchases',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM purchase_invoices ORDER BY id DESC LIMIT 100'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as notas de compra.'})}});
 app.get('/api/admin/purchases/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Nota inválida.'});
@@ -506,12 +383,7 @@ app.post('/api/admin/purchases/receive',auth,async(req,res)=>{try{
  if(await one('SELECT id FROM purchase_invoices WHERE access_key='+(isPg?'$1':'?'),[key]))return res.status(409).json({error:'Esta nota fiscal já foi recebida. O estoque não foi alterado.'});
  for(const l of lines){if(!Number.isInteger(Number(l.product_id))||Number(l.product_id)<=0||!Number.isFinite(Number(l.stock_qty))||Number(l.stock_qty)<=0||!String(l.stock_unit||'').trim())return res.status(400).json({error:'Confira todos os produtos vinculados e as quantidades de entrada antes de confirmar.'});}
  let invoiceId;const inv={access_key:key,invoice_number:String(b.invoice_number||''),series:String(b.series||''),supplier_name:String(b.supplier_name||''),supplier_cnpj:String(b.supplier_cnpj||''),issue_date:String(b.issue_date||''),total:Number(b.total||0),xml_content:String(b.xml_content||'')};
- const supplierCnpj=String(inv.supplier_cnpj||'').replace(/\D/g,'');if(inv.supplier_name&&supplierCnpj.length===14){
-  const sd=supplierBodyData({...((b.supplier_data)||{}),name:inv.supplier_name,cnpj:supplierCnpj});
-  const cols=['name','cnpj',...supplierDataFields],vals=cols.map(k=>sd[k]);
-  if(isPg){const placeholders=cols.map((_,i)=>'$'+(i+1)).join(',');const updates=['name',...supplierDataFields].map(k=>`${k}=COALESCE(NULLIF(EXCLUDED.${k},''),suppliers.${k})`).join(',');await db.query(`INSERT INTO suppliers(${cols.join(',')}) VALUES(${placeholders}) ON CONFLICT(cnpj) DO UPDATE SET ${updates}`,vals);}
-  else{const placeholders=cols.map(()=>'?').join(',');const updates=['name',...supplierDataFields].map(k=>`${k}=CASE WHEN excluded.${k}<>'' THEN excluded.${k} ELSE suppliers.${k} END`).join(',');await run(`INSERT INTO suppliers(${cols.join(',')}) VALUES(${placeholders}) ON CONFLICT(cnpj) DO UPDATE SET ${updates}`,vals);}
- }for(const l of lines){const code=String(l.code||'').trim();if(supplierCnpj.length===14&&code){const mapped=await one('SELECT product_id FROM supplier_product_codes WHERE supplier_cnpj='+(isPg?'$1':'?')+' AND supplier_code='+(isPg?'$2':'?'),[supplierCnpj,code]);if(mapped&&Number(mapped.product_id)!==Number(l.product_id))return res.status(409).json({error:'O código '+code+' deste fornecedor já está vinculado a outro produto. Nenhuma entrada foi registrada; confira o vínculo.'});}}
+ const supplierCnpj=String(inv.supplier_cnpj||'').replace(/\D/g,'');if(inv.supplier_name&&supplierCnpj.length===14){if(isPg)await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name',[inv.supplier_name,supplierCnpj]);else await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[inv.supplier_name,supplierCnpj]);}for(const l of lines){const code=String(l.code||'').trim();if(supplierCnpj.length===14&&code){const mapped=await one('SELECT product_id FROM supplier_product_codes WHERE supplier_cnpj='+(isPg?'$1':'?')+' AND supplier_code='+(isPg?'$2':'?'),[supplierCnpj,code]);if(mapped&&Number(mapped.product_id)!==Number(l.product_id))return res.status(409).json({error:'O código '+code+' deste fornecedor já está vinculado a outro produto. Nenhuma entrada foi registrada; confira o vínculo.'});}}
  if(isPg){const r=await db.query('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.rows[0].id;}else{const r=await run('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES(?,?,?,?,?,?,?,?)',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.lastID;}
  for(const l of lines){const pid=Number(l.product_id),sec=Number(l.secondary_qty||0),cost=Number(l.line_total||0),secUnit=String(l.secondary_unit||'');const prod=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[pid]);if(!prod)throw new Error('Produto vinculado não encontrado (ID '+pid+').');const cigaretteMaco=isCigaretteProduct(prod)&&isMacoPackage(l.package_unit||l.purchase_unit);const packageQty=Number(l.package_qty??l.purchase_qty??0);const sq=cigaretteMaco?packageQty*20:Number(l.stock_qty);const unit=String(cigaretteMaco?(prod.unit||'un'):(l.stock_unit||prod.unit||'un'));if(!Number.isFinite(sq)||sq<=0)throw new Error('Quantidade de entrada inválida para '+prod.name+'.');
  if(isPg){await db.query(`UPDATE products SET stock=COALESCE(stock,0)+$1,unit=$2,stock_secondary=COALESCE(stock_secondary,0)+$3,stock_secondary_unit=CASE WHEN $4 <> '' THEN $4 ELSE stock_secondary_unit END,cost_price=$5 WHERE id=$6`,[sq,unit,sec,secUnit,cost/sq,pid]);await db.query('INSERT INTO purchase_invoice_lines(invoice_id,product_id,product_name,code,purchase_qty,purchase_unit,purchase_unit_price,line_total,stock_qty,stock_unit,secondary_qty,secondary_unit) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[invoiceId,pid,String(l.product_name||prod.name),String(l.code||''),Number(l.purchase_qty||0),String(l.purchase_unit||''),Number(l.purchase_unit_price||0),cost,sq,unit,sec,secUnit]);await db.query('INSERT INTO inventory_movements(product_id,invoice_id,quantity,unit,secondary_quantity,secondary_unit,cost_total,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[pid,invoiceId,sq,unit,sec,secUnit,cost,'Entrada NF-e '+inv.invoice_number+' — '+inv.supplier_name]);}
@@ -531,7 +403,7 @@ app.get('/api/admin/products/diagnostic',auth,async(req,res)=>{
   const validEan=value=>{const s=String(value||'').replace(/\D/g,'');if(![8,12,13,14].includes(s.length))return false;let sum=0,weight=3;for(let i=s.length-2;i>=0;i--){sum+=Number(s[i])*weight;weight=weight===3?1:3;}return (10-(sum%10))%10===Number(s[s.length-1]);};
   const diagnosed=rows.map(p=>{const flags=[];const nameKey=norm(p.name);const barcode=String(p.barcode||'').replace(/\D/g,'');if(nameKey&&(names.get(nameKey)||[]).length>1)flags.push('NOME REPETIDO');if(barcode&&(barcodes.get(barcode)||[]).length>1)flags.push('EAN REPETIDO');if(!barcode)flags.push('SEM EAN');else if(!validEan(barcode))flags.push('EAN FORA DO PADRÃO/INVÁLIDO');if(!String(p.brand||'').trim())flags.push('SEM MARCA');if(!String(p.category||'').trim())flags.push('SEM CATEGORIA');if(!String(p.unit||'').trim())flags.push('SEM UNIDADE');if(Number(p.price||0)<=0)flags.push('SEM PREÇO DE VENDA');if(Number(p.cost_price||0)<=0)flags.push('SEM CUSTO');return {...p,diagnostic_flags:flags.join(' | ')};});
   const count=key=>diagnosed.filter(p=>p.diagnostic_flags.split(' | ').includes(key)).length;
-  res.json({generated_at:nowBrazilIso(),total:rows.length,duplicate_name_groups:[...names.values()].filter(a=>a.length>1).length,duplicate_ean_groups:[...barcodes.values()].filter(a=>a.length>1).length,without_ean:count('SEM EAN'),invalid_ean:count('EAN FORA DO PADRÃO/INVÁLIDO'),without_brand:count('SEM MARCA'),without_category:count('SEM CATEGORIA'),without_unit:count('SEM UNIDADE'),without_sale_price:count('SEM PREÇO DE VENDA'),without_cost:count('SEM CUSTO'),products:diagnosed});
+  res.json({generated_at:new Date().toISOString(),total:rows.length,duplicate_name_groups:[...names.values()].filter(a=>a.length>1).length,duplicate_ean_groups:[...barcodes.values()].filter(a=>a.length>1).length,without_ean:count('SEM EAN'),invalid_ean:count('EAN FORA DO PADRÃO/INVÁLIDO'),without_brand:count('SEM MARCA'),without_category:count('SEM CATEGORIA'),without_unit:count('SEM UNIDADE'),without_sale_price:count('SEM PREÇO DE VENDA'),without_cost:count('SEM CUSTO'),products:diagnosed});
  }catch(e){console.error('Diagnóstico de produtos:',e);res.status(500).json({error:'Não foi possível gerar o diagnóstico dos produtos.'});}
 });
 app.get('/api/admin/database/backup',auth,async(req,res)=>{
@@ -771,7 +643,7 @@ app.post('/api/orders',async(req,res)=>{
   if(inventoryChanged)await run('UPDATE orders SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[orderId]);
   // Preserva a impressão atual de todos os itens configurados para pedidos do site.
   const orderPrintItems=products.filter(x=>x.p.print_site===true||x.p.print_site===1||x.p.print_site===undefined||x.p.print_site===null).map(x=>({name:x.p.name+(x.sale.label?' — '+x.sale.label:''),qty:x.qty,unit_price:Number(x.sale.price),total:x.line}));
-  if(orderPrintItems.length)await enqueuePrint('site-order-'+orderId,'kitchen',{title:'PEDIDO DO SITE — PRODUÇÃO E SEPARAÇÃO',order:orderId,customer:customer_name,phone,type,address,notes,items:orderPrintItems,subtotal:products.reduce((sum,x)=>sum+x.line,0),delivery_fee:deliveryFee,total,created_at:nowBrazilIso()});
+  if(orderPrintItems.length)await enqueuePrint('site-order-'+orderId,'kitchen',{title:'PEDIDO DO SITE — PRODUÇÃO E SEPARAÇÃO',order:orderId,customer:customer_name,phone,type,address,notes,items:orderPrintItems,subtotal:products.reduce((sum,x)=>sum+x.line,0),delivery_fee:deliveryFee,total,created_at:new Date().toISOString()});
   res.json({ok:true,order_id:orderId,total,delivery_fee:deliveryFee,command_no:commandNo});
  }catch(e){
   console.error('Erro ao receber pedido do site:',e);
@@ -817,9 +689,23 @@ app.post('/api/admin/orders/:id/confirm-payment',auth,async(req,res)=>{try{const
 
 app.get('/api/admin/cash',auth,async(req,res)=>{
  try{
-  // Leitura do caixa sem criar ou alterar movimentações automaticamente.
-  // Lançamentos antigos de fiado permanecem no histórico, sem serem recriados ao abrir a tela.
-  let rows=await q('SELECT * FROM cash ORDER BY id DESC');
+  // A consulta do caixa nunca deve criar movimentações. Fiado pendente é
+  // acompanhado na tela Fiado/Receber, não deve ser lançado aqui como venda do dia.
+  const fiadoCommands=await q("SELECT number,created_at,closed_at FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
+  const fiadoCommandDates=new Map(fiadoCommands.map(command=>[
+   'Comanda '+command.number+' - Fiado',
+   new Date(command.closed_at||command.created_at||0).getTime()
+  ]));
+  const allCashRows=await q('SELECT * FROM cash ORDER BY id DESC');
+  // Oculta apenas registros automáticos antigos criados indevidamente pela
+  // consulta anterior. Não apaga nem altera nenhum dado do banco.
+  const rows=allCashRows.filter(row=>{
+   if(row.type!=='fiado')return true;
+   const commandDate=fiadoCommandDates.get(String(row.description||''));
+   if(commandDate===undefined)return true;
+   const cashDate=new Date(row.created_at||0).getTime();
+   return !Number.isFinite(commandDate)||!Number.isFinite(cashDate)||cashDate<=commandDate+60000;
+  });
   // Fiado/promissória é pendência, não dinheiro recebido; fica fora das entradas e do saldo.
   const normalizePayment=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');
   let totalEntradas=0,totalSaidas=0;
@@ -1113,20 +999,20 @@ app.post('/api/admin/pickup-sales',auth,async(req,res)=>{let saleId=null;try{
  // Cada unidade é baixada uma vez; o ID da ficha funciona como chave de idempotência.
  for(const t of tickets)await applySaleInventory(t.line.p.id,1,t.line.sale.stockQty/t.line.qty,t.line.sale.stockUnit,'pickup_ticket',t.id,'Venda por ficha nº '+String(saleNumber).padStart(3,'0'));
  await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',['entrada','Venda por ficha nº '+String(saleNumber).padStart(3,'0'),total,payment]);
- const printResults=[];for(const t of tickets)printResults.push(await enqueuePrint('pickup-ticket-'+t.id,'pickup_ticket',{title:'FICHA DE RETIRADA',sale_number:String(saleNumber).padStart(3,'0'),customer:customer||'NÃO IDENTIFICADO',product:t.line.name,ticket_no:t.n,ticket_total:t.line.qty,payment:'PAGAMENTO CONFIRMADO',copy_label:'ORIGINAL',notes:'VENDA Nº '+String(saleNumber).padStart(3,'0')+' | FICHA '+t.n+' DE '+t.line.qty+' | CLIENTE: '+(customer||'NÃO IDENTIFICADO'),instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',items:[{name:t.line.name,qty:1,unit_price:t.line.sale.price,total:t.line.sale.price}],subtotal:t.line.sale.price,total:t.line.sale.price,payment_method:payment,created_at:nowBrazilIso()}));
- const queued=printResults.filter(Boolean).length,printFailed=printResults.length-queued;res.json({ok:true,sale_id:saleId,sale_number:saleNumber,total,tickets:tickets.length,queued,print_failed:printFailed});
+ for(const t of tickets)await enqueuePrint('pickup-ticket-'+t.id,'receipt',{title:'FICHA DE RETIRADA',sale_number:String(saleNumber).padStart(3,'0'),customer:customer||'NÃO IDENTIFICADO',product:t.line.name,ticket_no:t.n,ticket_total:t.line.qty,payment:'PAGAMENTO CONFIRMADO',copy_label:'ORIGINAL',notes:'VENDA Nº '+String(saleNumber).padStart(3,'0')+' | FICHA '+t.n+' DE '+t.line.qty+' | CLIENTE: '+(customer||'NÃO IDENTIFICADO'),instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',items:[{name:t.line.name,qty:1,unit_price:t.line.sale.price,total:t.line.sale.price}],subtotal:t.line.sale.price,total:t.line.sale.price,payment_method:payment,created_at:new Date().toISOString()});
+ res.json({ok:true,sale_id:saleId,sale_number:saleNumber,total,tickets:tickets.length});
  }catch(e){console.error('Venda por ficha:',e);res.status(500).json({error:'Falha ao concluir venda por ficha: '+e.message,sale_id:saleId})}});
-app.post('/api/admin/pickup-sales/:id/reprint',auth,async(req,res)=>{try{const sale=await one('SELECT * FROM pickup_sales WHERE id='+(isPg?'$1':'?'),[Number(req.params.id)]);if(!sale)return res.status(404).json({error:'Venda não encontrada.'});const rows=await q('SELECT * FROM pickup_tickets WHERE sale_id='+(isPg?'$1':'?')+' ORDER BY id',[sale.id]);let queued=0,failed=0;for(const t of rows){const ok=await enqueuePrint('pickup-reprint-'+t.id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),'pickup_ticket',{title:'FICHA DE RETIRADA',sale_number:String(sale.sale_number).padStart(3,'0'),customer:sale.customer||'NÃO IDENTIFICADO',product:t.product_name,ticket_no:t.ticket_no,ticket_total:t.ticket_total,payment:'PAGAMENTO CONFIRMADO',copy_label:'2ª VIA',notes:'VENDA Nº '+String(sale.sale_number).padStart(3,'0')+' | FICHA '+t.ticket_no+' DE '+t.ticket_total+' | CLIENTE: '+(sale.customer||'NÃO IDENTIFICADO'),instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',items:[{name:t.product_name,qty:1,unit_price:1,total:1}],subtotal:1,total:1,payment_method:sale.payment});if(ok)queued++;else failed++;}res.json({ok:failed===0,queued,failed,total:rows.length});}catch(e){console.error('Reimpressão de fichas:',e);res.status(500).json({error:'Não foi possível solicitar a segunda via.'})}});
+app.post('/api/admin/pickup-sales/:id/reprint',auth,async(req,res)=>{try{const sale=await one('SELECT * FROM pickup_sales WHERE id='+(isPg?'$1':'?'),[Number(req.params.id)]);if(!sale)return res.status(404).json({error:'Venda não encontrada.'});const rows=await q('SELECT * FROM pickup_tickets WHERE sale_id='+(isPg?'$1':'?')+' ORDER BY id',[sale.id]);for(const t of rows)await enqueuePrint('pickup-reprint-'+t.id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),'receipt',{title:'FICHA DE RETIRADA',sale_number:String(sale.sale_number).padStart(3,'0'),customer:sale.customer||'NÃO IDENTIFICADO',product:t.product_name,ticket_no:t.ticket_no,ticket_total:t.ticket_total,payment:'PAGAMENTO CONFIRMADO',copy_label:'2ª VIA',notes:'VENDA Nº '+String(sale.sale_number).padStart(3,'0')+' | FICHA '+t.ticket_no+' DE '+t.ticket_total+' | CLIENTE: '+(sale.customer||'NÃO IDENTIFICADO'),instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',items:[{name:t.product_name,qty:1,unit_price:1,total:1}],subtotal:1,total:1,payment_method:sale.payment});res.json({ok:true,printed:rows.length});}catch(e){res.status(500).json({error:'Não foi possível solicitar a segunda via.'})}});
 app.get('/api/garcom/pickup-tickets',waiterAuth,async(req,res)=>{try{const term=String(req.query.search||'').trim().slice(0,80),where=term?' WHERE CAST(s.sale_number AS TEXT) LIKE '+(isPg?'$1':'?')+' OR s.customer LIKE '+(isPg?'$2':'?')+' OR CAST(t.id AS TEXT) LIKE '+(isPg?'$3':'?'):'';const args=term?['%'+term+'%','%'+term+'%','%'+term+'%']:[];res.json(await q('SELECT t.*,s.sale_number,s.customer,s.payment,s.total AS sale_total FROM pickup_tickets t JOIN pickup_sales s ON s.id=t.sale_id'+where+' ORDER BY CASE WHEN t.status=\'pending\' THEN 0 ELSE 1 END,s.id DESC,t.id',args));}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as fichas.'})}});
 app.post('/api/garcom/pickup-tickets/:id/redeem',waiterAuth,async(req,res)=>{try{const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Ficha inválida.'});const r=await run("UPDATE pickup_tickets SET status='redeemed',redeemed_by="+(isPg?'$1':'?')+",redeemed_at=CURRENT_TIMESTAMP WHERE id="+(isPg?'$2':'?')+" AND status='pending'",[req.waiter.name,id]);if(!r.changes)return res.status(409).json({error:'Esta ficha já foi retirada ou não existe.'});res.json({ok:true,message:'Retirada confirmada.'});}catch(e){res.status(500).json({error:'Não foi possível confirmar a retirada.'})}});
 
 // Módulo Garçom — acesso individual, sem permissões de caixa ou administração.
 app.post('/api/garcom/login',(req,res)=>{if(!WAITER_PIN||!WAITER_SECRET||WAITER_SECRET.length<32)return res.status(503).json({error:'Configure GARCOM_PIN e GARCOM_TOKEN_SECRET (mínimo 32 caracteres) nas variáveis do Railway.'});const number=String(req.body?.number||'').trim(),pin=String(req.body?.pin||'').trim();if(number!==WAITER_NUMBER||!/^\d{4}(\d{2})?$/.test(pin)||!safeEqual(pin,WAITER_PIN))return res.status(401).json({error:'Número ou PIN incorreto.'});const token=waiterToken({number:WAITER_NUMBER,name:WAITER_NAME,exp:Date.now()+12*60*60*1000});res.json({ok:true,token,waiter:{number:WAITER_NUMBER,name:WAITER_NAME},expires_in:43200});});
 app.get('/api/garcom/me',waiterAuth,(req,res)=>res.json({ok:true,waiter:req.waiter}));
-app.get('/api/garcom/products',waiterAuth,async(req,res)=>{try{const rows=await q("SELECT id,name,category,description,image,price,unit,sale_options,active,product_type,internal_code,barcode,brand FROM products WHERE active="+(isPg?'TRUE':'1')+" AND COALESCE(product_type,'venda')='venda' ORDER BY category,name");res.json(rows);}catch(e){res.status(500).json({error:'Não foi possível carregar os produtos.'});}});
+app.get('/api/garcom/products',waiterAuth,async(req,res)=>{try{const rows=await q("SELECT id,name,category,price,unit,sale_options,active,product_type FROM products WHERE active="+(isPg?'TRUE':'1')+" AND COALESCE(product_type,'venda')='venda' ORDER BY category,name");res.json(rows);}catch(e){res.status(500).json({error:'Não foi possível carregar os produtos.'});}});
 app.get('/api/garcom/commands',waiterAuth,async(req,res)=>{try{const rows=await q("SELECT * FROM commands WHERE status='aberta' ORDER BY id DESC");for(const c of rows)c.items=await q('SELECT id,name,qty,unit_price,total,notes,waiter_name FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);res.json(rows);}catch(e){res.status(500).json({error:'Não foi possível carregar as comandas.'});}});
 app.post('/api/garcom/commands',waiterAuth,async(req,res)=>{try{const customer=String(req.body?.customer||'').trim().slice(0,100),table=String(req.body?.table||'').trim().slice(0,40);const existing=await q('SELECT number FROM commands');const nums=existing.map(c=>String(c.number||'').trim()).filter(n=>/^\d+$/.test(n)).map(Number).filter(Number.isSafeInteger);const number=String((nums.length?Math.max(...nums):0)+1);if(isPg)await db.query('INSERT INTO commands(number,customer,waiter_number,waiter_name,waiter_table) VALUES($1,$2,$3,$4,$5)',[number,customer,req.waiter.number,req.waiter.name,table]);else await run('INSERT INTO commands(number,customer,waiter_number,waiter_name,waiter_table) VALUES(?,?,?,?,?)',[number,customer,req.waiter.number,req.waiter.name,table]);const command=await one('SELECT * FROM commands WHERE number='+(isPg?'$1':'?'),[number]);res.json({ok:true,command});}catch(e){console.error('Garçom abrir comanda:',e);res.status(500).json({error:'Não foi possível abrir a comanda.'});}});
-app.post('/api/garcom/commands/:id/items',waiterAuth,async(req,res)=>{let itemId=null,inventoryApplied=false,product=null,sale=null,commandId=Number(req.params.id);try{const id=commandId,command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);if(!command)return res.status(404).json({error:'Comanda não encontrada.'});if(command.status!=='aberta')return res.status(409).json({error:'Esta comanda não está aberta.'});const productId=Number(req.body?.product_id),qty=Number(req.body?.qty),notes=String(req.body?.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0||qty>999)return res.status(400).json({error:'Informe produto e quantidade válidos.'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1)||String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Produto indisponível para venda.'});try{sale=resolveSale(product,req.body?.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);const itemName=product.name+(sale.label?' — '+sale.label:'');if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,waiter_number,waiter_name,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10,$11,$12) RETURNING id',[id,product.id,itemName,qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,req.waiter.number,req.waiter.name,notes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,id]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,waiter_number,waiter_name,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?)',[id,product.id,itemName,qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,req.waiter.number,req.waiter.name,notes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,id]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);if(product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1))){const item=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);if(item)await enqueuePrint('kitchen-command-item-'+item.id,'kitchen',{title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',items:[{name:itemName+(notes?' — '+notes:''),qty,total:line}],created_at:nowBrazilIso()});}const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,command:updated});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno de falha no lançamento pelo garçom');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(x){console.error('Falha no estorno do lançamento do garçom:',x)}}console.error('Garçom lançar item:',e);res.status(500).json({error:e.message||'Não foi possível lançar o produto.'});}});
+app.post('/api/garcom/commands/:id/items',waiterAuth,async(req,res)=>{let itemId=null,inventoryApplied=false,product=null,sale=null,commandId=Number(req.params.id);try{const id=commandId,command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);if(!command)return res.status(404).json({error:'Comanda não encontrada.'});if(command.status!=='aberta')return res.status(409).json({error:'Esta comanda não está aberta.'});const productId=Number(req.body?.product_id),qty=Number(req.body?.qty),notes=String(req.body?.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0||qty>999)return res.status(400).json({error:'Informe produto e quantidade válidos.'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1)||String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Produto indisponível para venda.'});try{sale=resolveSale(product,req.body?.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);const itemName=product.name+(sale.label?' — '+sale.label:'');if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,waiter_number,waiter_name,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10,$11,$12) RETURNING id',[id,product.id,itemName,qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,req.waiter.number,req.waiter.name,notes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,id]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,waiter_number,waiter_name,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?)',[id,product.id,itemName,qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,req.waiter.number,req.waiter.name,notes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,id]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);if(product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1))){const item=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);if(item)await enqueuePrint('kitchen-command-item-'+item.id,'kitchen',{title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',items:[{name:itemName+(notes?' — '+notes:''),qty,total:line}],created_at:new Date().toISOString()});}const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,command:updated});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno de falha no lançamento pelo garçom');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(x){console.error('Falha no estorno do lançamento do garçom:',x)}}console.error('Garçom lançar item:',e);res.status(500).json({error:e.message||'Não foi possível lançar o produto.'});}});
 app.delete('/api/garcom/commands/:id/items/:itemId',waiterAuth,async(req,res)=>{
  try{
   const commandId=Number(req.params.id),itemId=Number(req.params.itemId);
@@ -1136,31 +1022,28 @@ app.delete('/api/garcom/commands/:id/items/:itemId',waiterAuth,async(req,res)=>{
   if(command.status!=='aberta')return res.status(400).json({error:'Só é possível excluir produtos de comandas abertas.'});
   const item=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
   if(!item)return res.status(404).json({error:'Este produto não pertence a esta comanda ou já foi excluído.'});
-  const currentQty=Number(item.qty||0), requested=Number(req.body?.qty);
-  const removeQty=(req.body?.qty===undefined||req.body?.qty===null||req.body?.qty==='')?currentQty:requested;
-  if(!Number.isFinite(removeQty)||removeQty<=0||removeQty>currentQty+0.000001)return res.status(400).json({error:'Informe uma quantidade válida para cancelar.'});
-  const fullRemoval=removeQty>=currentQty-0.000001, ratio=fullRemoval?1:removeQty/currentQty;
-  const refundStock=Number(item.stock_qty||0)*ratio;
-  if(item.stock_deducted===true||item.stock_deducted===1){
-   if(fullRemoval){await restoreSaleInventory(Number(item.product_id),Number(item.stock_qty||0),item.stock_unit||'un','command',Number(item.id),'Devolução por exclusão do item da comanda '+command.number);}
-   else{
-    const movements=await q('SELECT * FROM recipe_stock_movements WHERE source_type=? AND source_item_id=? AND reversed=0 ORDER BY id',[ 'command', itemId ]);
-    for(const m of movements){const amount=Number(m.quantity||0)*ratio;if(amount>0)await changeStock(Number(m.ingredient_id),amount,m.unit,'Devolução parcial de estoque — comanda '+command.number);const left=Math.max(0,Number(m.quantity||0)-amount);await run('UPDATE recipe_stock_movements SET quantity='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[left,m.id]);}
-   }
-  }
-  if(fullRemoval)await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
-  else{const newQty=Math.round((currentQty-removeQty)*10000)/10000,newTotal=Math.round((Number(item.total||0)*(1-ratio))*100)/100,newStockQty=Math.max(0,Number(item.stock_qty||0)-refundStock);await run('UPDATE command_items SET qty='+(isPg?'$1':'?')+',total='+(isPg?'$2':'?')+',stock_qty='+(isPg?'$3':'?')+' WHERE id='+(isPg?'$4':'?')+' AND command_id='+(isPg?'$5':'?'),[newQty,newTotal,newStockQty,itemId,commandId]);}
+  if(item.stock_deducted===true||item.stock_deducted===1){await restoreSaleInventory(Number(item.product_id),Number(item.stock_qty||0),item.stock_unit||'un','command',Number(item.id),'Devolução por exclusão do item da comanda '+command.number);}
+  await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?')+' AND command_id='+(isPg?'$2':'?'),[itemId,commandId]);
   const remaining=await q('SELECT id FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
-  if(!remaining.length){await run('DELETE FROM commands WHERE id='+(isPg?'$1':'?')+' AND status='+(isPg?'$2':'?'),[commandId,'aberta']);return res.json({ok:true,message:'Último produto excluído. A comanda vazia foi removida automaticamente.',command:null,items:[],commandDeleted:true});}
-  const sumRows=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]),total=Math.round(Number(sumRows[0]?.total||0)*100)/100;
+  if(remaining.length===0){
+   // A comanda ainda está aberta e ficou sem produtos: remove o registro vazio automaticamente.
+   await run('DELETE FROM commands WHERE id='+(isPg?'$1':'?')+' AND status=\'aberta\'',[commandId]);
+   return res.json({ok:true,message:'Último produto excluído. A comanda vazia foi removida automaticamente.',command:null,items:[],commandDeleted:true});
+  }
+  const sumRows=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);
+  const total=Math.round(Number(sumRows[0]?.total||0)*100)/100;
   await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[total,commandId]);
-  const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]),items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
-  res.json({ok:true,message:fullRemoval?'Produto excluído, estoque devolvido e total recalculado.':'Quantidade cancelada, estoque devolvido proporcionalmente e total recalculado.',command:updated,items,commandDeleted:false});
- }catch(e){console.error('Erro ao excluir item da comanda pelo garçom:',e);res.status(500).json({error:e.message||'Não foi possível excluir o produto da comanda.'});}
+  const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);
+  const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);
+  res.json({ok:true,message:'Produto excluído, estoque devolvido e total recalculado.',command:updated,items,commandDeleted:false});
+ }catch(e){
+  console.error('Erro ao excluir item da comanda pelo garçom:',e);
+  res.status(500).json({error:e.message||'Não foi possível excluir o produto da comanda.'});
+ }
 });
 app.post('/api/garcom/commands/:id/solicitar-fechamento',waiterAuth,async(req,res)=>{try{const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);if(!c)return res.status(404).json({error:'Comanda não encontrada.'});if(c.status!=='aberta')return res.status(409).json({error:'Esta comanda não está aberta.'});await run('UPDATE commands SET close_requested_at=CURRENT_TIMESTAMP WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,message:'Fechamento solicitado. Chame o responsável pelo caixa.'});}catch(e){res.status(500).json({error:'Não foi possível solicitar o fechamento.'});}});
 
-app.get('/api/admin/commands',auth,async(req,res)=>{const rows=await q('SELECT * FROM commands ORDER BY id DESC');for(const c of rows){c.items=await q('SELECT ci.*,p.internal_code FROM command_items ci LEFT JOIN products p ON p.id=ci.product_id WHERE ci.command_id='+(isPg?'$1':'?')+' ORDER BY ci.id',[c.id]);c.payment_details=await q('SELECT payment,amount,customer,created_at FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);if(!c.payment_details.length&&['pix','dinheiro','debito','credito','fiado'].includes(String(c.payment||'').toLowerCase()))c.payment_details=[{payment:c.payment,amount:Number(c.total||0)}];}res.json(rows);});
+app.get('/api/admin/commands',auth,async(req,res)=>{const rows=await q('SELECT * FROM commands ORDER BY id DESC');for(const c of rows){c.items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);c.payment_details=await q('SELECT payment,amount,customer,created_at FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);if(!c.payment_details.length&&['pix','dinheiro','debito','credito','fiado'].includes(String(c.payment||'').toLowerCase()))c.payment_details=[{payment:c.payment,amount:Number(c.total||0)}];}res.json(rows);});
 app.post('/api/admin/commands',auth,async(req,res)=>{
  try{
   const customer=String(req.body.customer||'').trim();
@@ -1175,51 +1058,7 @@ app.post('/api/admin/commands',auth,async(req,res)=>{
  }
 });
 
-app.put('/api/admin/commands/:id/delivery-fee',auth,async(req,res)=>{
- try{
-  const id=Number(req.params.id),fee=Number(String(req.body.delivery_fee??'').replace(',','.'));
-  if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Comanda inválida.'});
-  if(!Number.isFinite(fee)||fee<0||fee>10000)return res.status(400).json({error:'Informe uma taxa de entrega válida entre R$ 0,00 e R$ 10.000,00.'});
-  const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
-  if(!c)return res.status(404).json({error:'Comanda não encontrada.'});
-  if(c.status!=='aberta')return res.status(400).json({error:'A taxa só pode ser alterada enquanto a comanda estiver aberta.'});
-  const oldFee=Math.max(0,Number(c.delivery_fee||0));
-  const subtotal=Math.max(0,Number(c.total||0)-oldFee);
-  const roundedFee=Math.round(fee*100)/100;
-  const total=Math.round((subtotal+roundedFee)*100)/100;
-  await run('UPDATE commands SET delivery_fee='+(isPg?'$1':'?')+',total='+(isPg?'$2':'?')+' WHERE id='+(isPg?'$3':'?'),[roundedFee,total,id]);
-  res.json({ok:true,delivery_fee:roundedFee,total});
- }catch(e){console.error('Erro ao salvar taxa de entrega da comanda:',e);res.status(500).json({error:'Não foi possível salvar a taxa de entrega.'});}
-});
-
-app.post('/api/admin/commands/:id/print-kitchen-pending',auth,async(req,res)=>{
- try{
-  const commandId=Number(req.params.id);
-  if(!Number.isInteger(commandId)||commandId<=0)return res.status(400).json({error:'Comanda inválida.'});
-  const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);
-  if(!command)return res.status(404).json({error:'Comanda não encontrada.'});
-  if(command.status!=='aberta')return res.json({ok:true,printed_count:0,skipped:true});
-  const pending=await q(
-   'SELECT ci.id,ci.name,ci.qty,ci.total,ci.notes,ci.unit_price,p.print_command,p.prepare_kitchen FROM command_items ci LEFT JOIN products p ON p.id=ci.product_id WHERE ci.command_id='+(isPg?'$1':'?')+' AND ci.kitchen_printed='+(isPg?'FALSE':'0')+' ORDER BY ci.id',
-   [commandId]
-  );
-  const kitchenItems=pending.filter(item=>item.print_command===true||item.print_command===1||item.prepare_kitchen===true||item.prepare_kitchen===1);
-  if(!kitchenItems.length)return res.json({ok:true,printed_count:0});
-  const ids=kitchenItems.map(item=>Number(item.id));
-  const jobKey='kitchen-command-'+commandId+'-items-'+ids.join('-');
-  const queued=await enqueuePrint(jobKey,'kitchen',{
-   title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',
-   items:kitchenItems.map(item=>({name:item.name,qty:Number(item.qty||1),total:Number(item.total||0),unit_price:Number(item.unit_price||0),notes:item.notes||''})),
-   created_at:nowBrazilIso()
-  });
-  if(!queued)return res.status(500).json({error:'Não foi possível colocar o pedido na fila de impressão. Tente novamente.'});
-  const placeholders=ids.map((_,i)=>isPg?'$'+(i+2):'?').join(',');
-  await run('UPDATE command_items SET kitchen_printed='+(isPg?'TRUE':'1')+' WHERE command_id='+(isPg?'$1':'?')+' AND id IN ('+placeholders+') AND kitchen_printed='+(isPg?'FALSE':'0'),[commandId,...ids]);
-  res.json({ok:true,printed_count:ids.length});
- }catch(e){console.error('Erro ao agrupar impressão da cozinha:',e);res.status(500).json({error:e.message||'Não foi possível imprimir os itens de produção.'});}
-});
-
-app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,product=null,sale=null,inventoryApplied=false,commandId=Number(req.params.id);try{const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);if(!command)return res.status(404).json({error:'Comanda não encontrada'});if(command.status!=='aberta')return res.status(400).json({error:'Esta comanda não está aberta'});const productId=Number(req.body.product_id),qty=Number(req.body.qty);const requestedNotes=String(req.body.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0)return res.status(400).json({error:'Produto e quantidade válidos são obrigatórios'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1))return res.status(400).json({error:'Produto indisponível'});if(String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Este cadastro é um insumo e não pode ser vendido.'});const isKitchenProduct=product.print_command===true||product.print_command===1||product.prepare_kitchen===true||product.prepare_kitchen===1;const itemNotes=isKitchenProduct?requestedNotes:'';try{sale=resolveSale(product,req.body.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10) RETURNING id',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,commandId]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?)',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,commandId]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);res.json({ok:true,command:updated,items});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno automático de falha no lançamento da comanda');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(restoreError){console.error('Falha ao estornar estoque após erro:',restoreError)}}console.error('Erro ao lançar item na comanda:',e);res.status(500).json({error:e.message||'Erro ao lançar produto na comanda'});}});
+app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,product=null,sale=null,inventoryApplied=false,commandId=Number(req.params.id);try{const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);if(!command)return res.status(404).json({error:'Comanda não encontrada'});if(command.status!=='aberta')return res.status(400).json({error:'Esta comanda não está aberta'});const productId=Number(req.body.product_id),qty=Number(req.body.qty);const requestedNotes=String(req.body.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0)return res.status(400).json({error:'Produto e quantidade válidos são obrigatórios'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1))return res.status(400).json({error:'Produto indisponível'});if(String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Este cadastro é um insumo e não pode ser vendido.'});const isKitchenProduct=product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1));const itemNotes=isKitchenProduct?requestedNotes:'';try{sale=resolveSale(product,req.body.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10) RETURNING id',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,commandId]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?)',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,commandId]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);if(product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1))){const last=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);if(last)await enqueuePrint('kitchen-command-item-'+last.id,'kitchen',{title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',items:[{name:product.name+(sale.label?' — '+sale.label:''),qty,total:line,notes:itemNotes}],notes:itemNotes,created_at:new Date().toISOString()});}const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);res.json({ok:true,command:updated,items});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno automático de falha no lançamento da comanda');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(restoreError){console.error('Falha ao estornar estoque após erro:',restoreError)}}console.error('Erro ao lançar item na comanda:',e);res.status(500).json({error:e.message||'Erro ao lançar produto na comanda'});}});
 
 // Remove um produto somente de uma comanda que ainda está aberta e devolve o estoque já baixado.
 app.delete('/api/admin/commands/:id/items/:itemId',auth,async(req,res)=>{
@@ -1255,16 +1094,14 @@ app.delete('/api/admin/commands/:id/items/:itemId',auth,async(req,res)=>{
 async function fiadoCommandRows(){
  const commands=await q("SELECT * FROM commands WHERE status='fechada' AND LOWER(payment) IN ('fiado','misto') ORDER BY id DESC");
  const out=[];
- const normalizeFiadoCustomer=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
  for(const c of commands){
-  const parts=await q("SELECT amount,customer FROM command_payments WHERE command_id="+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[c.id]);
-  let customers=parts.map(x=>String(x.customer||c.customer||'').trim()).filter(Boolean);
-  if(!parts.length&&String(c.payment||'').toLowerCase()==='fiado')customers=[String(c.customer||'').trim()];
-  customers=[...new Set(customers.filter(Boolean))];
-  for(const customer of customers){
-   const original=parts.length?parts.filter(x=>normalizeFiadoCustomer(x.customer||c.customer||'')===normalizeFiadoCustomer(customer)).reduce((sum,row)=>sum+Number(row.amount||0),0):Number(c.total||0);
+  let customers=[];
+  if(String(c.payment||'').toLowerCase()==='fiado') customers=[String(c.customer||'').trim()];
+  else { const parts=await q("SELECT DISTINCT customer FROM command_payments WHERE command_id="+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[c.id]); customers=parts.map(x=>String(x.customer||c.customer||'').trim()).filter(Boolean); }
+  for(const customer of [...new Set(customers)]){
+   const original=String(c.payment||'').toLowerCase()==='fiado'?Number(c.total||0):(await q("SELECT amount,customer FROM command_payments WHERE command_id="+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[c.id])).filter(x=>normText(x.customer||c.customer||'')===normText(customer)).reduce((sum,row)=>sum+Number(row.amount||0),0);
    const remaining=await commandFiadoBalance(c,customer); const paid=Math.max(0,Math.round((original-remaining)*100)/100);
-   if(original>0&&remaining>0.001)out.push({...c,customer,fiado_total:original,paid,remaining,fiado_customer:customer});
+   if(remaining>0.001)out.push({...c,customer,fiado_total:original,paid,remaining,fiado_customer:customer});
   }
  }
  return out;
@@ -1288,32 +1125,26 @@ app.post('/api/admin/fiado/payments',auth,async(req,res)=>{
   const allocations=Array.isArray(req.body.allocations)?req.body.allocations:[];
   if(!['pix','dinheiro','debito','credito'].includes(payment))return res.status(400).json({error:'Escolha uma forma de recebimento válida.'});
   if(!allocations.length)return res.status(400).json({error:'Marque pelo menos uma comanda e informe o valor recebido.'});
-  const prepared=[];let customerKey='';const seenAllocations=new Set();const linkedRows=await fiadoCommandRows();
+  const prepared=[];let customerKey='';
   for(const a of allocations){
    const commandId=Number(a.command_id),amount=Math.round(Number(a.amount)*100)/100;
    if(!Number.isInteger(commandId)||commandId<=0||!Number.isFinite(amount)||amount<=0)return res.status(400).json({error:'Informe um valor maior que zero para cada comanda marcada.'});
    const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);
    if(!c||c.status!=='fechada'||!['fiado','misto'].includes(String(c.payment||'').toLowerCase()))return res.status(400).json({error:'Uma das comandas selecionadas não está pendente no fiado.'});
-   const customer=String(a.customer||'').trim();const key=normText(customer).trim().replace(/\s+/g,' ');
+   const customer=String(a.customer||c.customer||'').trim();const key=normText(customer);
    if(!key)return res.status(400).json({error:'Selecione o cliente responsável por este fiado.'});
    if(customerKey&&customerKey!==key)return res.status(400).json({error:'Para registrar um recebimento conjunto, selecione comandas do mesmo cliente.'});customerKey=key;
-   const allocationKey=String(c.id)+'|'+key;if(seenAllocations.has(allocationKey))return res.status(400).json({error:'A mesma comanda e cliente foram selecionados mais de uma vez.'});seenAllocations.add(allocationKey);
-   const linked=linkedRows.find(row=>String(row.id)===String(c.id)&&normText(row.customer).trim().replace(/\s+/g,' ' )===key);
-   if(!linked)return res.status(400).json({error:'Esta comanda não possui saldo fiado pendente vinculado ao cliente selecionado.'});
    const remaining=await commandFiadoBalance(c,customer);
    if(amount>remaining+0.001)return res.status(400).json({error:'O valor destinado à comanda '+c.number+' é maior que o saldo pendente ('+remaining.toFixed(2)+').'});
    prepared.push({c,customer,amount,remaining});
   }
   const total=prepared.reduce((sum,x)=>sum+x.amount,0);
-  const receiptCommands=[];
   for(const x of prepared){
    await run('INSERT INTO fiado_payments(command_id,customer,amount,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[x.c.id,x.customer,x.amount,payment]);
    const left=Math.max(0,Math.round((x.remaining-x.amount)*100)/100);
    const description='Recebimento fiado - Cliente: '+x.customer+' - Comanda '+x.c.number+(left<=0.001?' - Quitada':' - Parcial');
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',['entrada',description,x.amount,payment]);
-   receiptCommands.push({number:x.c.number,customer:x.customer,amount:x.amount,remaining:left});
   }
-  await enqueuePrint('fiado-receipt-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),'receipt',{title:'COMPROVANTE DE RECEBIMENTO DE FIADO',customer:prepared[0]?.customer||'',payment,total,commands:receiptCommands,items:receiptCommands.map(x=>({name:'Comanda '+x.number+' — '+x.customer,qty:1,unit_price:x.amount,total:x.amount})),subtotal:total,total,notes:'Recebimento de fiado registrado. Saldo restante por comanda informado acima.',created_at:new Date().toISOString()});
   res.json({ok:true,total,commands:prepared.map(x=>({number:x.c.number,customer:x.customer,amount:x.amount}))});
  }catch(e){console.error('Erro ao registrar recebimento de fiado:',e);res.status(500).json({error:'Não foi possível registrar o recebimento.'})}
 });
@@ -1324,20 +1155,19 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
   if(!c)return res.status(404).json({error:'Comanda não encontrada'});
   if(c.status==='fechada')return res.status(400).json({error:'Esta comanda já foi fechada'});
-  const originalCents=Math.round(Number(c.total||0)*100);
-  if(originalCents<=0)return res.status(400).json({error:'Lance pelo menos um produto antes de fechar a comanda'});
-  const discount=req.body.discount&&typeof req.body.discount==='object'?req.body.discount:{type:'percent',value:0};const discountType=String(discount.type||'percent');const discountValue=Number(discount.value||0);if(!['percent','value'].includes(discountType)||!Number.isFinite(discountValue)||discountValue<0||(discountType==='percent'&&discountValue>100))return res.status(400).json({error:'Desconto inválido.'});const discountCents=discountType==='percent'?Math.round(originalCents*discountValue/100):Math.round(discountValue*100);if(discountCents>=originalCents)return res.status(400).json({error:'O desconto precisa ser menor que o total da comanda para manter um valor final positivo.'});const totalCents=originalCents-discountCents;const finalTotal=totalCents/100;
+  const totalCents=Math.round(Number(c.total||0)*100);
+  if(totalCents<=0)return res.status(400).json({error:'Lance pelo menos um produto antes de fechar a comanda'});
   const methods=['pix','dinheiro','debito','credito','fiado'];
   const pendingOnly=!Array.isArray(req.body.payments)&&(!req.body.payment||String(req.body.payment).trim().toLowerCase()==='pendente');
   let payments=Array.isArray(req.body.payments)?req.body.payments:null;
-  if(!payments){const legacy=String(req.body.payment||'pendente').trim().toLowerCase();payments=legacy==='pendente'?[]:[{payment:legacy,amount:finalTotal}];}
+  if(!payments){const legacy=String(req.body.payment||'pendente').trim().toLowerCase();payments=legacy==='pendente'?[]:[{payment:legacy,amount:Number(c.total)}];}
   const normalized=[];
   for(const row of payments){
    const method=String(row?.payment||row?.method||'').trim().toLowerCase();
    const cents=Math.round(Number(row?.amount)*100);
    if(!methods.includes(method))return res.status(400).json({error:'Escolha uma forma de pagamento válida em cada lançamento.'});
    if(!Number.isFinite(cents)||cents<=0)return res.status(400).json({error:'Informe um valor maior que zero para cada forma de pagamento.'});
-   const customer=String(row?.customer||'').trim();
+   const customer=method==='fiado'?String(row?.customer||'').trim():'';
    if(method==='fiado'&&!customer)return res.status(400).json({error:'Selecione um cliente para cada lançamento de fiado.'});
    normalized.push({payment:method,amount:cents/100,cents,customer});
   }
@@ -1365,23 +1195,22 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   try{await ensureCommandItemsInventoryAvailable(pendingStockItems)}catch(e){return res.status(409).json({error:e.message})}
   for(const item of pendingStockItems){await applySaleInventory(Number(item.product_id),Number(item.qty||1),Number(item.stock_qty||0),item.stock_unit||'un','command',Number(item.id),'Venda comanda '+c.number+' — '+(item.sale_label||item.name));await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[item.id]);}
   const summary=pendingOnly?'pendente':(normalized.length===1?normalized[0].payment:'misto');
-  const changed=await run('UPDATE commands SET status='+(isPg?'$1':'?')+',payment='+(isPg?'$2':'?')+',total='+(isPg?'$3':'?')+',original_total='+(isPg?'$4':'?')+',discount_type='+(isPg?'$5':'?')+',discount_value='+(isPg?'$6':'?')+',discount_amount='+(isPg?'$7':'?')+',closed_at='+(isPg?'CURRENT_TIMESTAMP':"datetime('now','-3 hours')")+' WHERE id='+(isPg?'$8':'?')+" AND status='aberta'",['fechada',summary,finalTotal,originalCents/100,discountCents>0?discountType:'',discountCents>0?discountValue:0,discountCents/100,id]);
+  const changed=await run('UPDATE commands SET status='+(isPg?'$1':'?')+',payment='+(isPg?'$2':'?')+',closed_at=CURRENT_TIMESTAMP WHERE id='+(isPg?'$3':'?')+" AND status='aberta'",['fechada',summary,id]);
   if(!changed.changes)return res.status(409).json({error:'Esta comanda já foi finalizada. Atualize a tela.'});
   for(const part of normalized){
    await run('INSERT INTO command_payments(command_id,payment,amount,customer) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[id,part.payment,part.amount,part.customer||'']);
-   const description=part.payment==='fiado'?'Comanda '+c.number+' - Fiado - Cliente: '+part.customer:'Comanda '+c.number+' - Pagamento '+part.payment+(part.customer?' - Responsável: '+part.customer:'');
+   const description=part.payment==='fiado'?'Comanda '+c.number+' - Fiado - Cliente: '+part.customer:'Comanda '+c.number+' - Pagamento '+part.payment;
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),[part.payment==='fiado'?'fiado':'entrada',description,part.amount,part.payment]);
   }
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
-  if(fiadoParts.length)autoSendFiadoReceipts(id,updated,commandItems,fiadoParts).catch(e=>console.error('Erro geral no envio automático de fiado WhatsApp:',e));
-  res.json({ok:true,command:updated,payments:normalized,discount:{type:discountType,value:discountValue,amount:discountCents/100},original_total:originalCents/100,final_total:finalTotal});
+  res.json({ok:true,command:updated,payments:normalized});
  }catch(e){console.error('Erro ao fechar comanda:',e);res.status(500).json({error:e.message||'Erro ao fechar comanda'})}
 });
 
 // Confirma o pagamento de uma conta fechada que ainda estava pendente. Rejeita duplicação.
 app.put('/api/admin/commands/:id/pay',auth,async(req,res)=>{
  try{
-  const id=Number(req.params.id);const payment=String(req.body.payment||'').trim().toLowerCase();const customer=String(req.body.customer||'').trim();
+  const id=Number(req.params.id);const payment=String(req.body.payment||'').trim().toLowerCase();
   if(!['pix','dinheiro','debito','credito'].includes(payment))return res.status(400).json({error:'Escolha uma forma de pagamento válida.'});
   const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
   if(!c)return res.status(404).json({error:'Comanda não encontrada.'});
@@ -1395,117 +1224,13 @@ app.put('/api/admin/commands/:id/pay',auth,async(req,res)=>{
   );
   if(!changed.changes)return res.status(409).json({error:'Esta conta já foi paga ou deixou de estar pendente. Atualize a tela antes de tentar novamente.'});
   const description='Comanda '+c.number;
-  await run('INSERT INTO command_payments(command_id,payment,amount,customer) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[id,payment,Number(c.total),customer]);
   // Só a requisição que alterou o estado pode lançar a entrada no caixa.
   const exists=await one('SELECT id FROM cash WHERE description='+(isPg?'$1':'?'),[description]);
-  if(!exists)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['entrada',description+(customer?' - Responsável: '+customer:''),Number(c.total),payment]);
+  if(!exists)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['entrada',description,Number(c.total),payment]);
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,command:updated});
  }catch(e){console.error('Erro ao registrar pagamento da comanda:',e);res.status(500).json({error:'Não foi possível registrar o pagamento.'})}
 });
 
-
-app.get('/api/admin/reports/performance',auth,async(req,res)=>{
- try{
-  const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
-  const dateKey=v=>{if(!v)return '';if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(v);const m=String(v).match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:''};
-  const normalize=v=>{const n=String(v||'outros').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');if(['debit','cartaodedebito','cartaoemdebito'].includes(n))return 'debito';if(['credit','cartaodecredito','cartaoemcredito'].includes(n))return 'credito';if(['cash','dinheiro'].includes(n))return 'dinheiro';return n||'outros';};
-  const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to};
-  const commands=await q("SELECT * FROM commands WHERE status='fechada'");
-  const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
-  const pickupSales=await q("SELECT * FROM pickup_sales WHERE status='paid'");
-  const products=await q('SELECT id,name,category,cost_price FROM products');
-  const productById=new Map(products.map(p=>[String(p.id),p]));
-  const allCommandItems=await q('SELECT * FROM command_items');
-  const allCommandPayments=await q('SELECT * FROM command_payments');
-  const allOrderItems=await q('SELECT * FROM order_items');
-  const allPickupItems=await q('SELECT * FROM pickup_sale_items');
-  const fiadoRows=await q('SELECT * FROM fiado_payments');
-  const cashRows=await q("SELECT * FROM cash WHERE type='entrada'");
-  const itemsByCommand=new Map(),paymentsByCommand=new Map(),itemsByOrder=new Map(),itemsByPickup=new Map();
-  for(const x of allCommandItems){if(!itemsByCommand.has(String(x.command_id)))itemsByCommand.set(String(x.command_id),[]);itemsByCommand.get(String(x.command_id)).push(x)}
-  for(const x of allCommandPayments){if(!paymentsByCommand.has(String(x.command_id)))paymentsByCommand.set(String(x.command_id),[]);paymentsByCommand.get(String(x.command_id)).push(x)}
-  for(const x of allOrderItems){if(!itemsByOrder.has(String(x.order_id)))itemsByOrder.set(String(x.order_id),[]);itemsByOrder.get(String(x.order_id)).push(x)}
-  for(const x of allPickupItems){if(!itemsByPickup.has(String(x.sale_id)))itemsByPickup.set(String(x.sale_id),[]);itemsByPickup.get(String(x.sale_id)).push({product_id:x.product_id,name:x.product_name,qty:x.qty,unit_price:x.unit_price,total:x.total,sale_label:x.sale_label||''});}
-  const cashByOrder=new Map();for(const x of cashRows){if(x.order_id!=null)cashByOrder.set(String(x.order_id),x)}
-  const methods={dinheiro:0,pix:0,debito:0,credito:0,fiado:0,outros:0};
-  const fiadoPaidByCommand=new Map();for(const row of fiadoRows){fiadoPaidByCommand.set(String(row.command_id),(fiadoPaidByCommand.get(String(row.command_id))||0)+(Number(row.amount)||0));}
-  const productMap=new Map();let salesRevenue=0,received=0,outstanding=0,grossProfit=0,itemsWithoutCost=0,commandCount=0,orderCount=0,pickupCount=0;
-  const weekdayNames=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
-  const weekdayMap=new Map(weekdayNames.map(day=>[day,{day,revenue:0,count:0}]));
-  const addProducts=(rows)=>{for(const it of rows){const qty=Number(it.qty)||0,rev=Number(it.total)||qty*(Number(it.unit_price)||0);const p=productById.get(String(it.product_id));const saleLabel=String(it.sale_label||'').trim();const baseKey=String(it.product_id||it.name||'produto');/* Cada apresentação de venda precisa ser uma linha própria no relatório. */const key=baseKey+'::'+saleLabel.toLocaleLowerCase('pt-BR');const displayName=(p?.name||it.product_name||it.name||'Produto')+(saleLabel?' — '+saleLabel:'');const row=productMap.get(key)||{name:displayName,category:p?.category||'Outros',quantity:0,revenue:0};row.quantity+=qty;row.revenue+=rev;productMap.set(key,row);if(p&&Number(p.cost_price)>0)grossProfit+=rev-qty*Number(p.cost_price);else{itemsWithoutCost+=1;}}};
-  const addWeekday=(date,amount)=>{const k=dateKey(date);if(!k)return;const [y,m,d]=k.split('-').map(Number);const idx=new Date(y,m-1,d).getDay();const row=weekdayMap.get(weekdayNames[idx]);row.revenue+=amount;row.count+=1;};
-  for(const c of commands){
-   const date=c.closed_at||c.created_at,saleInRange=inRange(date),total=Number(c.total)||0;
-   const pays=paymentsByCommand.get(String(c.id))||[];
-   if(saleInRange){commandCount++;salesRevenue+=total;addWeekday(date,total);addProducts(itemsByCommand.get(String(c.id))||[]);}
-   if(pays.length){let fiadoOriginal=0;for(const pay of pays){const amount=Number(pay.amount)||0;let method=normalize(pay.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';if(method==='fiado'){fiadoOriginal+=amount;if(saleInRange)methods.fiado+=amount;}else if(inRange(pay.created_at||date)){methods[method]+=amount;received+=amount;}}
-    if(saleInRange)outstanding+=Math.max(0,fiadoOriginal-(fiadoPaidByCommand.get(String(c.id))||0));
-   }else{
-    const method=normalize(c.payment);
-    if(saleInRange&&method==='pendente')outstanding+=total;
-    else if(saleInRange&&method==='fiado'){methods.fiado+=total;outstanding+=Math.max(0,total-(fiadoPaidByCommand.get(String(c.id))||0));}
-    else if(method&&method!=='pendente'){
-     const commandLabel='Comanda '+String(c.number);const cash=cashRows.find(x=>{const label=String(x.description||'');return label===commandLabel||label.startsWith(commandLabel+' -');});
-     if(inRange(cash?.created_at||date)){const amount=cash?Number(cash.value)||total:total;const key=Object.prototype.hasOwnProperty.call(methods,method)?method:'outros';methods[key]+=amount;received+=amount;}
-    }
-   }
-  }
-  for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashByOrder.get(String(o.id));const date=cash?.created_at||o.created_at;if(!inRange(date))continue;orderCount++;const total=Number(o.total)||0;salesRevenue+=total;received+=total;addWeekday(date,total);let method=normalize(cash?.payment||o.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByOrder.get(String(o.id))||[]);}
-  for(const sale of pickupSales){if(!inRange(sale.created_at))continue;pickupCount++;const total=Number(sale.total)||0;salesRevenue+=total;received+=total;addWeekday(sale.created_at,total);let method=normalize(sale.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByPickup.get(String(sale.id))||[]);}
-  let fiadoReceived=0;for(const row of fiadoRows){if(inRange(row.created_at)){const amount=Number(row.amount)||0;fiadoReceived+=amount;received+=amount;let method=normalize(row.payment);if(!Object.prototype.hasOwnProperty.call(methods,method)||method==='fiado')method='outros';methods[method]+=amount;}}
-  const allProducts=[...productMap.values()].sort((a,b)=>b.quantity-a.quantity);
-  const categoryMap=new Map();
-  for(const p of allProducts){const category=String(p.category||'Outros');const row=categoryMap.get(category)||{category,products:0,quantity:0,revenue:0};row.products++;row.quantity+=Number(p.quantity)||0;row.revenue+=Number(p.revenue)||0;categoryMap.set(category,row);}
-  const categories=[...categoryMap.values()].sort((a,b)=>b.revenue-a.revenue);
-  const topQuantity=allProducts.slice(0,10);
-  const topRevenue=[...allProducts].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
-  const saleCount=commandCount+orderCount+pickupCount;
-  res.json({from,to,salesRevenue,received,outstanding,grossProfit,itemsWithoutCost,commandCount,orderCount,pickupCount,saleCount,averageTicket:saleCount?salesRevenue/saleCount:0,payments:methods,fiadoReceived,topQuantity,topRevenue,allProducts,categories,weekdays:[...weekdayMap.values()]});
- }catch(e){console.error('Erro no relatório de desempenho:',e);res.status(500).json({error:'Erro ao calcular o relatório de desempenho.'});}
-});
-
-
-app.get('/api/admin/reports/sales',auth,async(req,res)=>{
- try{
-  const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
-  const dateKey=v=>{if(!v)return '';if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(v);const m=String(v).match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:'';};
-  const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to;};
-  const dateLabel=v=>{if(!v)return '';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});};
-  const methodLabel=v=>({pix:'Pix',dinheiro:'Dinheiro',debito:'Cartão de débito',credito:'Cartão de crédito',fiado:'Fiado',pendente:'Pendente',outros:'Outros'})[String(v||'').toLowerCase()]||String(v||'Não informado');
-  const out=[];
-  const commands=await q("SELECT * FROM commands WHERE status='fechada'");
-  const cmdPays=await q('SELECT * FROM command_payments');
-  const fiado=await q('SELECT * FROM fiado_payments');
-  for(const c of commands){const date=c.closed_at||c.created_at;if(!inRange(date))continue;const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);let pays=cmdPays.filter(x=>String(x.command_id)===String(c.id)).map(x=>({payment:x.payment,amount:Number(x.amount)||0,customer:x.customer||'',payment_label:methodLabel(x.payment)}));const legacy=String(c.payment||'').toLowerCase();if(!pays.length&&legacy&&legacy!=='pendente')pays=[{payment:legacy,amount:Number(c.total)||0,customer:'',payment_label:methodLabel(legacy)}];for(const f of fiado.filter(x=>String(x.command_id)===String(c.id)))pays.push({payment:f.payment,amount:Number(f.amount)||0,customer:f.customer||'',payment_label:methodLabel(f.payment)+' (recebimento de fiado)'});const subtotal=items.reduce((n,it)=>n+(Number(it.total)||0),0);out.push({source:'command',id:c.id,reference:'Comanda '+c.number,customer:c.customer||'',type_label:'Comanda',date,date_label:dateLabel(date),total:Number(c.total)||0,subtotal:Math.max(0,subtotal),delivery_fee:Math.max(0,Number(c.delivery_fee)||0),payment_label:pays.map(x=>x.payment_label).filter(Boolean).join(', ')||methodLabel(c.payment),payments:pays,status_label:legacy==='pendente'?'Fechada — aguardando pagamento':'Fechada',items:items.map(it=>({...it,name:it.name||'Produto'}))});}
-  const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
-  const cashRows=await q("SELECT * FROM cash WHERE type='entrada'");
-  for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashRows.find(x=>String(x.order_id)===String(o.id))||cashRows.find(x=>String(x.description||'')==='Pedido #'+o.id);const date=cash?.created_at||o.created_at;if(!inRange(date))continue;const items=await q('SELECT * FROM order_items WHERE order_id='+(isPg?'$1':'?')+' ORDER BY id',[o.id]);const subtotal=items.reduce((n,it)=>n+(Number(it.total)||0),0);const fee=Math.max(0,(Number(o.total)||0)-subtotal);const pay= cash?.payment||o.payment||'';out.push({source:'order',id:o.id,reference:'Pedido #'+o.id,customer:o.customer_name||'',type_label:o.type==='entrega'?'Pedido — entrega':'Pedido online/balcão',date,date_label:dateLabel(date),total:Number(o.total)||0,subtotal,delivery_fee:fee,payment_label:methodLabel(pay),payments:pay?[{payment:pay,amount:Number(o.total)||0,customer:'',payment_label:methodLabel(pay)}]:[],status_label:'Pagamento confirmado',notes:o.notes||'',items:items.map(it=>({...it}))});}
-  const pickups=await q("SELECT * FROM pickup_sales WHERE status='paid'");
-  for(const sale of pickups){if(!inRange(sale.created_at))continue;const items=await q('SELECT * FROM pickup_sale_items WHERE sale_id='+(isPg?'$1':'?')+' ORDER BY id',[sale.id]);const pay=sale.payment||'';out.push({source:'pickup',id:sale.id,reference:'Venda de fichas '+String(sale.sale_number).padStart(3,'0'),customer:sale.customer||'',type_label:'Central de fichas',date:sale.created_at,date_label:dateLabel(sale.created_at),total:Number(sale.total)||0,subtotal:Number(sale.total)||0,delivery_fee:0,payment_label:methodLabel(pay),payments:pay?[{payment:pay,amount:Number(sale.total)||0,customer:'',payment_label:methodLabel(pay)}]:[],status_label:'Paga',items:items.map(it=>({name:it.product_name,product_name:it.product_name,qty:it.qty,unit_price:it.unit_price,total:it.total,sale_label:it.sale_label||''}))});}
-  out.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||Number(b.id)-Number(a.id));res.json(out);
- }catch(e){console.error('Erro ao listar vendas do relatório:',e);res.status(500).json({error:'Não foi possível consultar as vendas do período.'});}
-});
-
-// Webhook de status da WhatsApp Cloud API: confirma entregue/lido/falha (não só aceito pela API).
-app.get('/webhook/whatsapp',(req,res)=>{
- const verify=String(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN||'').trim();
- if(verify&&req.query['hub.mode']==='subscribe'&&req.query['hub.verify_token']===verify)return res.status(200).send(String(req.query['hub.challenge']||''));
- return res.sendStatus(403);
-});
-app.post('/webhook/whatsapp',(req,res)=>{
- try{
-  const entries=req.body?.entry||[];
-  for(const entry of entries)for(const change of (entry.changes||[])){
-   const value=change.value||{};
-   for(const status of (value.statuses||[])){
-    console.log('WhatsApp STATUS',status.id,'destino_final_4=',String(status.recipient_id||'').slice(-4),'status=',status.status,'timestamp=',status.timestamp,'erro=',JSON.stringify(status.errors||[]));
-   }
-  }
-  res.sendStatus(200);
- }catch(e){console.error('Erro webhook status WhatsApp:',e.message);res.sendStatus(200);}
-});
 app.get('/garcom',(req,res)=>res.sendFile(path.join(__dirname,'public','garcom.html')));
 app.use(express.static(path.join(__dirname,'public')));
 app.get('/*splat',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
