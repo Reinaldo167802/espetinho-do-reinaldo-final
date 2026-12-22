@@ -41,6 +41,7 @@ function initSqlite(){
  CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,cnpj TEXT UNIQUE NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS purchase_invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,access_key TEXT UNIQUE NOT NULL,invoice_number TEXT DEFAULT '',series TEXT DEFAULT '',supplier_name TEXT DEFAULT '',supplier_cnpj TEXT DEFAULT '',issue_date TEXT DEFAULT '',total REAL NOT NULL DEFAULT 0,xml_content TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty REAL DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price REAL DEFAULT 0,line_total REAL DEFAULT 0,stock_qty REAL DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty REAL DEFAULT 0,secondary_unit TEXT DEFAULT '',classification TEXT NOT NULL DEFAULT 'revenda',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+  CREATE TABLE IF NOT EXISTS payables(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,installment_number TEXT NOT NULL,due_date TEXT NOT NULL,amount REAL NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(invoice_id,installment_number));
  CREATE TABLE IF NOT EXISTS inventory_movements(id INTEGER PRIMARY KEY AUTOINCREMENT,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity REAL NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity REAL DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total REAL DEFAULT 0,description TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS supplier_product_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,supplier_cnpj TEXT NOT NULL,supplier_code TEXT NOT NULL,product_id INTEGER NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(supplier_cnpj,supplier_code));
@@ -93,6 +94,7 @@ async function initPg(){
  await db.query("ALTER TABLE command_payments ADD COLUMN IF NOT EXISTS customer TEXT DEFAULT ''");
  await db.query("ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS xml_content TEXT DEFAULT ''");
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty NUMERIC(12,4) DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price NUMERIC(12,4) DEFAULT 0,line_total NUMERIC(12,2) DEFAULT 0,stock_qty NUMERIC(12,4) DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',classification TEXT NOT NULL DEFAULT 'revenda',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+  await db.query("CREATE TABLE IF NOT EXISTS payables(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,installment_number TEXT NOT NULL,due_date DATE NOT NULL,amount NUMERIC(12,2) NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(invoice_id,installment_number))");
   await db.query("ALTER TABLE purchase_invoice_lines ADD COLUMN IF NOT EXISTS classification TEXT NOT NULL DEFAULT 'revenda'");
  await db.query("CREATE TABLE IF NOT EXISTS inventory_movements(id SERIAL PRIMARY KEY,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity NUMERIC(12,4) NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total NUMERIC(12,2) DEFAULT 0,description TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL)");
@@ -314,6 +316,36 @@ app.get('/api/products',async(req,res)=>{try{const rows=await q('SELECT * FROM p
 app.get('/api/admin/suppliers',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM suppliers ORDER BY name'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar fornecedores.'})}});
 app.post('/api/admin/suppliers',auth,async(req,res)=>{try{const name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let row;if(isPg){const r=await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name RETURNING *',[name,cnpj]);row=r.rows[0]}else{await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[name,cnpj]);row=await one('SELECT * FROM suppliers WHERE cnpj=?',[cnpj])}res.json({ok:true,supplier:row,message:'Fornecedor cadastrado/atualizado.'})}catch(e){console.error(e);res.status(500).json({error:'Não foi possível cadastrar o fornecedor.'})}});
 app.put('/api/admin/suppliers/:id',auth,async(req,res)=>{try{const id=Number(req.params.id),name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Fornecedor inválido.'});if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let result;if(isPg){result=await db.query('UPDATE suppliers SET name=$1,cnpj=$2 WHERE id=$3 RETURNING *',[name,cnpj,id]);if(!result.rows[0])return res.status(404).json({error:'Fornecedor não encontrado.'});res.json({ok:true,supplier:result.rows[0],message:'Fornecedor atualizado com sucesso.'});}else{const existing=await one('SELECT id FROM suppliers WHERE id=?',[id]);if(!existing)return res.status(404).json({error:'Fornecedor não encontrado.'});await run('UPDATE suppliers SET name=?,cnpj=? WHERE id=?',[name,cnpj,id]);res.json({ok:true,supplier:await one('SELECT * FROM suppliers WHERE id=?',[id]),message:'Fornecedor atualizado com sucesso.'});}}catch(e){if(String(e.message||'').toLowerCase().includes('unique')||String(e.message||'').toLowerCase().includes('duplicate'))return res.status(409).json({error:'Já existe outro fornecedor cadastrado com esse CNPJ.'});console.error(e);res.status(500).json({error:'Não foi possível atualizar o fornecedor.'})}});
+
+app.get('/api/admin/payables',auth,async(req,res)=>{try{
+ const rows=await q("SELECT p.id,p.invoice_id,p.installment_number,p.due_date,p.amount,p.status,i.supplier_name,i.invoice_number FROM payables p LEFT JOIN purchase_invoices i ON i.id=p.invoice_id ORDER BY p.due_date,p.id");
+ res.json(rows);
+}catch(e){console.error('Contas a pagar:',e);res.status(500).json({error:'Não foi possível carregar a agenda de contas a pagar.'})}});
+app.post('/api/admin/payables/:id/paid',auth,async(req,res)=>{try{
+ const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Parcela inválida.'});
+ const row=await one('SELECT id FROM payables WHERE id='+(isPg?'$1':'?'),[id]);
+ if(!row)return res.status(404).json({error:'Parcela não encontrada.'});
+ await run("UPDATE payables SET status='paid' WHERE id="+(isPg?'$1':'?'),[id]);
+ res.json({ok:true,message:'Parcela marcada como paga. Nenhuma movimentação foi lançada no caixa.'});
+}catch(e){console.error('Baixa de conta a pagar:',e);res.status(500).json({error:'Não foi possível marcar a parcela como paga.'})}});
+app.post('/api/admin/payables/recover',auth,async(req,res)=>{try{
+ const b=req.body||{},key=String(b.access_key||'').trim(),installments=Array.isArray(b.installments)?b.installments:[];
+ if(!/^\d{44}$/.test(key))return res.status(400).json({error:'Chave de acesso da NF-e inválida.'});
+ if(!installments.length)return res.status(400).json({error:'O XML não contém parcelas válidas.'});
+ const invoice=await one('SELECT id FROM purchase_invoices WHERE access_key='+(isPg?'$1':'?'),[key]);
+ if(!invoice)return res.status(404).json({error:'A NF-e ainda não está no histórico. Receba a nota primeiro e depois recupere os boletos.'});
+ let saved=0;
+ for(let i=0;i<installments.length;i++){
+  const x=installments[i],number=String(x.installment_number||String(i+1).padStart(3,'0')).trim(),due=String(x.due_date||'').slice(0,10),amount=Number(x.amount);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(amount)||amount<=0)continue;
+  if(isPg)await db.query("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(invoice_id,installment_number) DO UPDATE SET due_date=EXCLUDED.due_date,amount=EXCLUDED.amount",[invoice.id,number,due,amount]);
+  else await run("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES(?,?,?,?,'pending') ON CONFLICT(invoice_id,installment_number) DO UPDATE SET due_date=excluded.due_date,amount=excluded.amount",[invoice.id,number,due,amount]);
+  saved++;
+ }
+ if(!saved)return res.status(400).json({error:'Nenhuma parcela válida foi encontrada no XML.'});
+ res.json({ok:true,message:saved+' parcela(s) recuperada(s) para a agenda de Contas a Pagar.'});
+}catch(e){console.error('Recuperação de boletos:',e);res.status(500).json({error:'Não foi possível recuperar os boletos.'})}});
+
 app.get('/api/admin/purchases',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM purchase_invoices ORDER BY id DESC LIMIT 100'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as notas de compra.'})}});
 app.get('/api/admin/purchases/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Nota inválida.'});
@@ -393,6 +425,13 @@ app.post('/api/admin/purchases/receive',auth,async(req,res)=>{try{
  if(isPg){const r=await db.query('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.rows[0].id;}else{const r=await run('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES(?,?,?,?,?,?,?,?)',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.lastID;}
  for(const l of lines){
   const classification=['revenda','uso_interno','particular'].includes(String(l.classification||'revenda'))?String(l.classification||'revenda'):'revenda';
+  const installments=Array.isArray(b.installments)?b.installments:[];
+  for(let i=0;i<installments.length;i++){
+   const x=installments[i],number=String(x.installment_number||String(i+1).padStart(3,'0')).trim(),due=String(x.due_date||'').slice(0,10),amount=Number(x.amount);
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(amount)||amount<=0)continue;
+   if(isPg)await db.query("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(invoice_id,installment_number) DO NOTHING",[invoiceId,number,due,amount]);
+   else await run("INSERT OR IGNORE INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES(?,?,?,?,'pending')",[invoiceId,number,due,amount]);
+  }
   const cost=Number(l.line_total||0);
   if(classification!=='revenda'){
    // Uso interno/particular: histórico da NF-e somente, sem estoque/inventário.
@@ -784,7 +823,7 @@ app.get('/api/admin/test-data/clean-check', auth, async (req, res) => {
   const requiredTables = [
     'products','orders','order_items','cash','commands','command_items',
     'customers','fiado_payments','command_payments','command_receipts',
-    'print_jobs','suppliers','purchase_invoices','purchase_invoice_lines',
+    'print_jobs','suppliers','purchase_invoices','purchase_invoice_lines','payables',
     'inventory_movements','app_settings','supplier_product_codes',
     'technical_recipe_items','recipe_stock_movements'
   ];
