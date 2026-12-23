@@ -689,25 +689,27 @@ app.post('/api/admin/orders/:id/confirm-payment',auth,async(req,res)=>{try{const
 
 app.get('/api/admin/cash',auth,async(req,res)=>{
  try{
-  // Garante que comandas antigas fechadas no fiado também apareçam no movimento.
-  const fiadoCommands=await q("SELECT * FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
-  for(const command of fiadoCommands){
-   const description='Comanda '+command.number+' - Fiado';
-   const exists=await one('SELECT id FROM cash WHERE description='+(isPg?'$1':'?'),[description]);
-   if(!exists)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['fiado',description,Number(command.total)||0,'fiado']);
-  }
-  // Mantém os lançamentos e os totais históricos existentes para não quebrar a tela atual.
-  const rows=await q('SELECT * FROM cash ORDER BY id DESC');
-  // Exibe o responsável da comanda nas movimentações antigas e novas sem
-  // alterar lançamentos, valores, formas de pagamento ou registros financeiros.
-  const commandOwners=await q('SELECT number,customer FROM commands');
-  const ownerByNumber=new Map(commandOwners.map(c=>[String(c.number),String(c.customer||'').trim()]));
-  for(const row of rows){
-   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Pagamento\b/i);
-   if(!match)continue;
-   const owner=ownerByNumber.get(match[1]);
-   if(owner&&!/\bResponsável:/i.test(String(row.description||'')))row.description=String(row.description)+' - Responsável: '+owner;
-  }
+  // A consulta do caixa nunca deve criar movimentações. Fiado pendente é
+  // acompanhado na tela Fiado/Receber, não deve ser lançado aqui como venda do dia.
+  const fiadoCommands=await q("SELECT number,created_at,closed_at FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
+  const fiadoCommandDates=new Map(fiadoCommands.map(command=>[
+   String(command.number),
+   new Date(command.closed_at||command.created_at||0).getTime()
+  ]));
+  const allCashRows=await q('SELECT * FROM cash ORDER BY id DESC');
+  // Oculta apenas registros automáticos antigos criados indevidamente pela
+  // consulta anterior. A descrição pode conter também o nome do cliente; por
+  // isso identificamos o número da comanda pelo prefixo, não por igualdade.
+  // Nenhum dado é apagado ou alterado no banco.
+  const rows=allCashRows.filter(row=>{
+   if(String(row.type||'').toLowerCase()!=='fiado')return true;
+   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Fiado(?:\s+-|$)/i);
+   if(!match)return true;
+   const commandDate=fiadoCommandDates.get(String(match[1]));
+   if(commandDate===undefined)return true;
+   const cashDate=new Date(row.created_at||0).getTime();
+   return !Number.isFinite(commandDate)||!Number.isFinite(cashDate)||cashDate<=commandDate+60000;
+  });
   // Fiado/promissória é pendência, não dinheiro recebido; fica fora das entradas e do saldo.
   const normalizePayment=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');
   let totalEntradas=0,totalSaidas=0;
@@ -1062,6 +1064,24 @@ app.post('/api/admin/commands',auth,async(req,res)=>{
 
 app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,product=null,sale=null,inventoryApplied=false,commandId=Number(req.params.id);try{const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);if(!command)return res.status(404).json({error:'Comanda não encontrada'});if(command.status!=='aberta')return res.status(400).json({error:'Esta comanda não está aberta'});const productId=Number(req.body.product_id),qty=Number(req.body.qty);const requestedNotes=String(req.body.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0)return res.status(400).json({error:'Produto e quantidade válidos são obrigatórios'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1))return res.status(400).json({error:'Produto indisponível'});if(String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Este cadastro é um insumo e não pode ser vendido.'});const isKitchenProduct=product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1));const itemNotes=isKitchenProduct?requestedNotes:'';try{sale=resolveSale(product,req.body.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10) RETURNING id',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,commandId]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?)',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,commandId]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);if(product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1))){const last=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);if(last)await enqueuePrint('kitchen-command-item-'+last.id,'kitchen',{title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',items:[{name:product.name+(sale.label?' — '+sale.label:''),qty,total:line,notes:itemNotes}],notes:itemNotes,created_at:new Date().toISOString()});}const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);res.json({ok:true,command:updated,items});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno automático de falha no lançamento da comanda');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(restoreError){console.error('Falha ao estornar estoque após erro:',restoreError)}}console.error('Erro ao lançar item na comanda:',e);res.status(500).json({error:e.message||'Erro ao lançar produto na comanda'});}});
 
+
+// O painel chama esta rota ao sair da tela de lançamento da comanda.
+// Os itens marcados para cozinha já são enviados à fila no momento em que
+// são lançados (kitchen-command-item-ID). Aqui apenas confirmamos a operação,
+// sem reenviar os mesmos itens e provocar impressão duplicada.
+app.post('/api/admin/commands/:id/print-kitchen-pending',auth,async(req,res)=>{
+ try{
+  const id=Number(req.params.id);
+  if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Comanda inválida.'});
+  const command=await one('SELECT id FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
+  if(!command)return res.status(404).json({error:'Comanda não encontrada.'});
+  return res.json({ok:true,queued:0,alreadyQueued:true,message:'Os produtos de cozinha são enviados à fila no lançamento.'});
+ }catch(e){
+  console.error('Confirmação de impressão da cozinha:',e);
+  return res.status(500).json({error:'Não foi possível confirmar a impressão da cozinha.'});
+ }
+});
+
 // Remove um produto somente de uma comanda que ainda está aberta e devolve o estoque já baixado.
 app.delete('/api/admin/commands/:id/items/:itemId',auth,async(req,res)=>{
  try{
@@ -1169,7 +1189,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
    const cents=Math.round(Number(row?.amount)*100);
    if(!methods.includes(method))return res.status(400).json({error:'Escolha uma forma de pagamento válida em cada lançamento.'});
    if(!Number.isFinite(cents)||cents<=0)return res.status(400).json({error:'Informe um valor maior que zero para cada forma de pagamento.'});
-   const customer=String(row?.customer||'').trim();
+   const customer=method==='fiado'?String(row?.customer||'').trim():'';
    if(method==='fiado'&&!customer)return res.status(400).json({error:'Selecione um cliente para cada lançamento de fiado.'});
    normalized.push({payment:method,amount:cents/100,cents,customer});
   }
@@ -1201,7 +1221,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   if(!changed.changes)return res.status(409).json({error:'Esta comanda já foi finalizada. Atualize a tela.'});
   for(const part of normalized){
    await run('INSERT INTO command_payments(command_id,payment,amount,customer) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[id,part.payment,part.amount,part.customer||'']);
-   const description=part.payment==='fiado'?'Comanda '+c.number+' - Fiado - Cliente: '+part.customer:'Comanda '+c.number+' - Pagamento '+part.payment+(part.customer?' - Responsável: '+part.customer:'');
+   const description=part.payment==='fiado'?'Comanda '+c.number+' - Fiado - Cliente: '+part.customer:'Comanda '+c.number+' - Pagamento '+part.payment;
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),[part.payment==='fiado'?'fiado':'entrada',description,part.amount,part.payment]);
   }
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
