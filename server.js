@@ -698,6 +698,16 @@ app.get('/api/admin/cash',auth,async(req,res)=>{
   }
   // Mantém os lançamentos e os totais históricos existentes para não quebrar a tela atual.
   const rows=await q('SELECT * FROM cash ORDER BY id DESC');
+  // Exibe o responsável da comanda nas movimentações antigas e novas sem
+  // alterar lançamentos, valores, formas de pagamento ou registros financeiros.
+  const commandOwners=await q('SELECT number,customer FROM commands');
+  const ownerByNumber=new Map(commandOwners.map(c=>[String(c.number),String(c.customer||'').trim()]));
+  for(const row of rows){
+   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Pagamento\b/i);
+   if(!match)continue;
+   const owner=ownerByNumber.get(match[1]);
+   if(owner&&!/\bResponsável:/i.test(String(row.description||'')))row.description=String(row.description)+' - Responsável: '+owner;
+  }
   // Fiado/promissória é pendência, não dinheiro recebido; fica fora das entradas e do saldo.
   const normalizePayment=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');
   let totalEntradas=0,totalSaidas=0;
