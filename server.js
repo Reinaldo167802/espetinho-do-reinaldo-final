@@ -726,41 +726,29 @@ app.post('/api/admin/orders/:id/confirm-payment',auth,async(req,res)=>{try{const
 
 app.get('/api/admin/cash',auth,async(req,res)=>{
  try{
-  // A consulta do caixa nunca deve criar movimentações. Fiado pendente é
-  // acompanhado na tela Fiado/Receber, não deve ser lançado aqui como venda do dia.
-  const fiadoCommands=await q("SELECT number,created_at,closed_at FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
-  const fiadoCommandDates=new Map(fiadoCommands.map(command=>[
-   String(command.number),
-   new Date(command.closed_at||command.created_at||0).getTime()
-  ]));
-  const allCashRows=await q('SELECT * FROM cash ORDER BY id DESC');
-  // Oculta apenas registros automáticos antigos criados indevidamente pela
-  // consulta anterior. A descrição pode conter também o nome do cliente; por
-  // isso identificamos o número da comanda pelo prefixo, não por igualdade.
-  // Nenhum dado é apagado ou alterado no banco.
-  const rows=allCashRows.filter(row=>{
-   if(String(row.type||'').toLowerCase()!=='fiado')return true;
-   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Fiado(?:\s+-|$)/i);
-   if(!match)return true;
-   const commandDate=fiadoCommandDates.get(String(match[1]));
-   if(commandDate===undefined)return true;
-   const cashDate=new Date(row.created_at||0).getTime();
-   return !Number.isFinite(commandDate)||!Number.isFinite(cashDate)||cashDate<=commandDate+60000;
-  });
-  // Apenas complementa o texto exibido com o responsável da comanda.
-  // Não grava no banco e não altera valores, tipos, datas, filtros ou totais.
-  const commandOwners=await q('SELECT number,customer FROM commands');
-  const ownerByNumber=new Map(commandOwners.map(command=>[
-   String(command.number),String(command.customer||'').trim()
-  ]));
-  for(const row of rows){
-   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Pagamento\b/i);
-   if(!match)continue;
-   const owner=ownerByNumber.get(match[1]);
-   if(owner&&!/\bResponsável:/i.test(String(row.description||''))){
-    row.description=String(row.description)+' - Responsável: '+owner;
-   }
+  // Garante que comandas antigas fechadas no fiado apareçam uma única vez.
+  // Se já existir o lançamento identificado com o cliente, não cria outro genérico.
+  const fiadoCommands=await q("SELECT * FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
+  for(const command of fiadoCommands){
+   const description='Comanda '+command.number+' - Fiado';
+   const related=await q(
+    'SELECT id,description FROM cash WHERE type='+(isPg?'$1':'?')+' AND LOWER(payment)='+(isPg?'$2':'?'),
+    ['fiado','fiado']
+   );
+   const alreadyListed=related.some(row=>{
+    const current=String(row.description||'');
+    return current===description || current.startsWith(description+' - Cliente:');
+   });
+   if(!alreadyListed)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['fiado',description,Number(command.total)||0,'fiado']);
   }
+  // Oculta somente a linha genérica quando a mesma comanda já tem linha identificada.
+  // Não apaga nem altera registros; os demais movimentos permanecem intactos.
+  let rows=await q('SELECT * FROM cash ORDER BY id DESC');
+  const detailedFiadoCommands=new Set(
+   rows.filter(row=>row.type==='fiado' && String(row.description||'').includes(' - Fiado - Cliente:'))
+       .map(row=>String(row.description||'').split(' - Fiado - Cliente:')[0]+' - Fiado')
+  );
+  rows=rows.filter(row=>!(row.type==='fiado' && detailedFiadoCommands.has(String(row.description||''))));
   // Fiado/promissória é pendência, não dinheiro recebido; fica fora das entradas e do saldo.
   const normalizePayment=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');
   let totalEntradas=0,totalSaidas=0;
