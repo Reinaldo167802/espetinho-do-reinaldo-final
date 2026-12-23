@@ -710,6 +710,20 @@ app.get('/api/admin/cash',auth,async(req,res)=>{
    const cashDate=new Date(row.created_at||0).getTime();
    return !Number.isFinite(commandDate)||!Number.isFinite(cashDate)||cashDate<=commandDate+60000;
   });
+  // Apenas complementa o texto exibido com o responsável da comanda.
+  // Não grava no banco e não altera valores, tipos, datas, filtros ou totais.
+  const commandOwners=await q('SELECT number,customer FROM commands');
+  const ownerByNumber=new Map(commandOwners.map(command=>[
+   String(command.number),String(command.customer||'').trim()
+  ]));
+  for(const row of rows){
+   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Pagamento\b/i);
+   if(!match)continue;
+   const owner=ownerByNumber.get(match[1]);
+   if(owner&&!/\bResponsável:/i.test(String(row.description||''))){
+    row.description=String(row.description)+' - Responsável: '+owner;
+   }
+  }
   // Fiado/promissória é pendência, não dinheiro recebido; fica fora das entradas e do saldo.
   const normalizePayment=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');
   let totalEntradas=0,totalSaidas=0;
