@@ -283,19 +283,19 @@ app.get('/api/admin/customers/:id/receipts',auth,async(req,res)=>{try{
  const rows=await q('SELECT id,command_id,customer_name,fiado_amount,payload,created_at FROM command_receipts WHERE customer_id='+(isPg?'$1':'?')+' ORDER BY id DESC',[id]);
  const result=[];
  for(const r of rows){
-  const payload=JSON.parse(r.payload||'{}');
   const original=Math.max(0,Math.round(Number(r.fiado_amount||0)*100)/100);
-  const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[r.command_id]);
-  let remaining=original;
-  if(command){
-   // Calcula exclusivamente o saldo desta comanda e deste cliente; não altera pagamentos nem dados gravados.
-   remaining=Math.min(original,await commandFiadoBalance(command,r.customer_name||customer.name));
-  }
-  remaining=Math.max(0,Math.round(remaining*100)/100);
-  const paid=Math.max(0,Math.round((original-remaining)*100)/100);
-  const status=remaining<=0.001?'paga':(paid>0.001?'parcial':'aberta');
+  const payments=await q('SELECT amount,customer FROM fiado_payments WHERE command_id='+(isPg?'$1':'?'),[r.command_id]);
+  const target=normText(r.customer_name||customer.name||'');
+  const received=payments.filter(p=>target && normText(p.customer||'')===target)
+   .reduce((sum,p)=>sum+Math.max(0,Number(p.amount||0)),0);
+  const paid=Math.min(original,Math.round(received*100)/100);
+  const remaining=Math.max(0,Math.round((original-paid)*100)/100);
+  const status=original>0 && remaining<=0.001?'paga':(paid>0.001?'parcial':'aberta');
+  let payload={};
+  try{payload=JSON.parse(r.payload||'{}')}catch(_){payload={}}
   result.push({...r,payload,paid,remaining,status});
  }
+ res.set('Cache-Control','no-store');
  res.json(result);
 }catch(e){console.error('Erro ao calcular histórico de comprovantes:',e);res.status(500).json({error:'Não foi possível carregar os comprovantes do cliente.'})}});
 app.post('/api/admin/customers/:id/receipts/:receiptId/print',auth,async(req,res)=>{try{const customerId=Number(req.params.id),receiptId=Number(req.params.receiptId);const row=await one('SELECT * FROM command_receipts WHERE id='+(isPg?'$1':'?')+' AND customer_id='+(isPg?'$2':'?'),[receiptId,customerId]);if(!row)return res.status(404).json({error:'Comprovante não encontrado.'});const payload=JSON.parse(row.payload);await enqueuePrint('reprint-customer-receipt-'+row.id+'-'+Date.now(),'receipt',payload);res.json({ok:true});}catch(e){console.error(e);res.status(500).json({error:'Não foi possível reimprimir o comprovante.'})}});
