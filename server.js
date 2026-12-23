@@ -693,15 +693,17 @@ app.get('/api/admin/cash',auth,async(req,res)=>{
   // acompanhado na tela Fiado/Receber, não deve ser lançado aqui como venda do dia.
   const fiadoCommands=await q("SELECT number,created_at,closed_at FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
   const fiadoCommandDates=new Map(fiadoCommands.map(command=>[
-   'Comanda '+command.number+' - Fiado',
+   String(command.number),
    new Date(command.closed_at||command.created_at||0).getTime()
   ]));
   const allCashRows=await q('SELECT * FROM cash ORDER BY id DESC');
-  // Oculta apenas registros automáticos antigos criados indevidamente pela
-  // consulta anterior. Não apaga nem altera nenhum dado do banco.
+  // A descrição inclui o cliente; identifica a comanda pelo início do texto.
+  // Oculta somente registros automáticos antigos, sem apagar dados.
   const rows=allCashRows.filter(row=>{
    if(row.type!=='fiado')return true;
-   const commandDate=fiadoCommandDates.get(String(row.description||''));
+   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Fiado\b/i);
+   if(!match)return true;
+   const commandDate=fiadoCommandDates.get(String(match[1]));
    if(commandDate===undefined)return true;
    const cashDate=new Date(row.created_at||0).getTime();
    return !Number.isFinite(commandDate)||!Number.isFinite(cashDate)||cashDate<=commandDate+60000;
@@ -1157,12 +1159,31 @@ app.post('/api/admin/fiado/payments',auth,async(req,res)=>{
    prepared.push({c,customer,amount,remaining});
   }
   const total=prepared.reduce((sum,x)=>sum+x.amount,0);
+  const receiptCommands=[];
   for(const x of prepared){
    await run('INSERT INTO fiado_payments(command_id,customer,amount,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[x.c.id,x.customer,x.amount,payment]);
    const left=Math.max(0,Math.round((x.remaining-x.amount)*100)/100);
    const description='Recebimento fiado - Cliente: '+x.customer+' - Comanda '+x.c.number+(left<=0.001?' - Quitada':' - Parcial');
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',['entrada',description,x.amount,payment]);
+   receiptCommands.push({number:x.c.number,customer:x.customer,amount:x.amount,remaining:left});
   }
+  // O painel confirma o recebimento e informa que o comprovante foi enviado.
+  // Gera o trabalho correspondente na fila da impressora.
+  await enqueuePrint(
+   'fiado-receipt-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),
+   'receipt',
+   {
+    title:'COMPROVANTE DE RECEBIMENTO DE FIADO',
+    customer:prepared[0]?.customer||'',
+    payment,
+    total,
+    commands:receiptCommands,
+    items:receiptCommands.map(x=>({name:'Comanda '+x.number+' — '+x.customer,qty:1,unit_price:x.amount,total:x.amount})),
+    subtotal:total,
+    notes:'Recebimento de fiado registrado. Saldo restante por comanda informado acima.',
+    created_at:new Date().toISOString()
+   }
+  );
   res.json({ok:true,total,commands:prepared.map(x=>({number:x.c.number,customer:x.customer,amount:x.amount}))});
  }catch(e){console.error('Erro ao registrar recebimento de fiado:',e);res.status(500).json({error:'Não foi possível registrar o recebimento.'})}
 });
