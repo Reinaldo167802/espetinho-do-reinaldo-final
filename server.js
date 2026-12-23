@@ -142,18 +142,35 @@ async function one(sql,args=[]){if(isPg){const r=await db.query(sql,args);return
 async function run(sql,args=[]){if(isPg){const r=await db.query(sql,args.map(v=>v===undefined?null:v));return {lastID:r.rows[0]?.id,changes:r.rowCount};}const safeArgs=args.map(v=>v===undefined?null:(typeof v==='boolean'?(v?1:0):(typeof v==='number'&&!Number.isFinite(v)?null:v)));const r=db.prepare(sql).run(...safeArgs);return {lastID:r.lastInsertRowid,changes:r.changes};}
 function placeholders(n,start=1){return Array.from({length:n},(_,i)=>'$'+(i+start)).join(',');}
 async function commandFiadoBalance(command, customerName=''){
+ // Normalização restrita ao cálculo do fiado: remove acentos e espaços excedentes
+ // sem alterar a função normText usada pelas demais partes do sistema.
+ const normalizeFiadoCustomer=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
  const legacy=String(command.payment||'').toLowerCase()==='fiado';
  const mixed=String(command.payment||'').toLowerCase()==='misto';
- const target=String(customerName||command.customer||'').trim();
+ const target=normalizeFiadoCustomer(customerName||command.customer||'');
  let original=0;
- if(legacy){ if(!target || normText(target)===normText(command.customer||'')) original=Number(command.total||0); }
+ if(legacy){
+  // Mesmo quando a comanda tem um único pagamento fiado, o responsável
+  // selecionado fica registrado em command_payments.customer. O campo
+  // commands.customer pode conter apenas o nome de quem abriu a comanda.
+  const parts=await q('SELECT amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[command.id]);
+  if(parts.length){
+   original=parts.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
+  }else{
+   // Comandas antigas podem ter o responsável registrado somente no comprovante individual.
+   const receipts=await q('SELECT customer_name,fiado_amount FROM command_receipts WHERE command_id='+(isPg?'$1':'?'),[command.id]);
+   const receipt=receipts.find(row=>normalizeFiadoCustomer(row.customer_name||'')===target);
+   if(receipt) original=Number(receipt.fiado_amount||0);
+   else if(!receipts.length && (!target || target===normalizeFiadoCustomer(command.customer||''))) original=Number(command.total||0);
+  }
+ }
  else if(mixed){
   const parts=await q('SELECT amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[command.id]);
-  original=parts.filter(row=>!target || normText(row.customer||command.customer||'')===normText(target)).reduce((sum,row)=>sum+Number(row.amount||0),0);
+  original=parts.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
  }
  if(original<=0)return 0;
  const received=await q('SELECT amount,customer FROM fiado_payments WHERE command_id='+(isPg?'$1':'?'),[command.id]);
- const receivedForCustomer=received.filter(row=>!target || normText(row.customer||command.customer||'')===normText(target)).reduce((sum,row)=>sum+Number(row.amount||0),0);
+ const receivedForCustomer=received.filter(row=>!target || normalizeFiadoCustomer(row.customer||command.customer||'')===target).reduce((sum,row)=>sum+Number(row.amount||0),0);
  return Math.max(0,Math.round((original-receivedForCustomer)*100)/100);
 }
 function normText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
@@ -277,27 +294,26 @@ function bridgeAuth(req,res,next){if(!PRINTER_BRIDGE_TOKEN)return res.status(503
 app.get('/api/printer/next',bridgeAuth,async(req,res)=>{try{let job;if(isPg){const r=await db.query("UPDATE print_jobs SET status='printing',attempts=attempts+1,claimed_at=CURRENT_TIMESTAMP WHERE id=(SELECT id FROM print_jobs WHERE status='pending' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *");job=r.rows[0]}else{const candidate=await one("SELECT * FROM print_jobs WHERE status='pending' ORDER BY id LIMIT 1");if(candidate){await run("UPDATE print_jobs SET status='printing',attempts=attempts+1,claimed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",[candidate.id]);job=await one("SELECT * FROM print_jobs WHERE id=? AND status='printing'",[candidate.id])}}if(!job)return res.status(204).end();res.json({...job,payload:JSON.parse(job.payload)})}catch(e){console.error('Fila de impressão:',e);res.status(500).json({error:'Falha ao consultar fila'})}});
 app.post('/api/printer/:id/ack',bridgeAuth,async(req,res)=>{try{const id=Number(req.params.id),ok=req.body.ok===true,status=ok?'printed':'pending',error=String(req.body.error||'').slice(0,500);if(isPg)await db.query('UPDATE print_jobs SET status=$1,printed_at=CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE printed_at END,last_error=$3 WHERE id=$4',[status,ok,error,id]);else await run('UPDATE print_jobs SET status=?,printed_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE printed_at END,last_error=? WHERE id=?',[status,ok?1:0,error,id]);res.json({ok:true})}catch(e){res.status(500).json({error:'Falha ao confirmar impressão'})}});
 app.get('/api/admin/customers/:id/receipts',auth,async(req,res)=>{try{
- const id=Number(req.params.id);
- const customer=await one('SELECT * FROM customers WHERE id='+(isPg?'$1':'?'),[id]);
+ const id=Number(req.params.id),customer=await one('SELECT * FROM customers WHERE id='+(isPg?'$1':'?'),[id]);
  if(!customer)return res.status(404).json({error:'Cliente não encontrado.'});
- const rows=await q('SELECT id,command_id,customer_name,fiado_amount,payload,created_at FROM command_receipts WHERE customer_id='+(isPg?'$1':'?')+' ORDER BY id DESC',[id]);
+ const rows=await q('SELECT id,command_id,customer_id,customer_name,fiado_amount,payload,created_at FROM command_receipts WHERE customer_id='+(isPg?'$1':'?')+' ORDER BY id DESC',[id]);
  const result=[];
  for(const r of rows){
-  const original=Math.max(0,Math.round(Number(r.fiado_amount||0)*100)/100);
-  const payments=await q('SELECT amount,customer FROM fiado_payments WHERE command_id='+(isPg?'$1':'?'),[r.command_id]);
-  const target=normText(r.customer_name||customer.name||'');
-  const received=payments.filter(p=>target && normText(p.customer||'')===target)
-   .reduce((sum,p)=>sum+Math.max(0,Number(p.amount||0)),0);
-  const paid=Math.min(original,Math.round(received*100)/100);
-  const remaining=Math.max(0,Math.round((original-paid)*100)/100);
-  const status=original>0 && remaining<=0.001?'paga':(paid>0.001?'parcial':'aberta');
-  let payload={};
-  try{payload=JSON.parse(r.payload||'{}')}catch(_){payload={}}
-  result.push({...r,payload,paid,remaining,status});
+  const payload=JSON.parse(r.payload);
+  const parts=await q('SELECT payment,amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[r.command_id]);
+  const normalizeFiadoCustomer=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+  const ownFiado=parts.filter(p=>String(p.payment||'').toLowerCase()==='fiado'&&normalizeFiadoCustomer(p.customer||'')===normalizeFiadoCustomer(r.customer_name||customer.name));
+  const original=Math.round((ownFiado.length?ownFiado.reduce((sum,p)=>sum+Number(p.amount||0),0):Number(r.fiado_amount||0))*100)/100;
+  const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[r.command_id]);
+  const remaining=command?Math.min(original,await commandFiadoBalance(command,r.customer_name||customer.name)):original;
+  const paid=Math.max(0,Math.round((original-remaining)*100)/100);
+  const status=remaining<=0.001?'paga':(paid>0.001?'parcial':'aberta');
+  payload.receiptType='fiado_individual';payload.fiadoCustomer=r.customer_name||customer.name;payload.fiadoAmount=original;payload.responsibility_amount=original;payload.payment='fiado';
+  payload.payment_details=[{payment:'fiado',amount:original,customer:r.customer_name||customer.name}];
+  result.push({...r,fiado_amount:original,paid,remaining,status,payload});
  }
- res.set('Cache-Control','no-store');
  res.json(result);
-}catch(e){console.error('Erro ao calcular histórico de comprovantes:',e);res.status(500).json({error:'Não foi possível carregar os comprovantes do cliente.'})}});
+}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar os comprovantes do cliente.'})}});
 app.post('/api/admin/customers/:id/receipts/:receiptId/print',auth,async(req,res)=>{try{const customerId=Number(req.params.id),receiptId=Number(req.params.receiptId);const row=await one('SELECT * FROM command_receipts WHERE id='+(isPg?'$1':'?')+' AND customer_id='+(isPg?'$2':'?'),[receiptId,customerId]);if(!row)return res.status(404).json({error:'Comprovante não encontrado.'});const payload=JSON.parse(row.payload);await enqueuePrint('reprint-customer-receipt-'+row.id+'-'+Date.now(),'receipt',payload);res.json({ok:true});}catch(e){console.error(e);res.status(500).json({error:'Não foi possível reimprimir o comprovante.'})}});
 app.post('/api/admin/print/command/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
@@ -1151,14 +1167,20 @@ app.delete('/api/admin/commands/:id/items/:itemId',auth,async(req,res)=>{
 async function fiadoCommandRows(){
  const commands=await q("SELECT * FROM commands WHERE status='fechada' AND LOWER(payment) IN ('fiado','misto') ORDER BY id DESC");
  const out=[];
+ const normalizeFiadoCustomer=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
  for(const c of commands){
-  let customers=[];
-  if(String(c.payment||'').toLowerCase()==='fiado') customers=[String(c.customer||'').trim()];
-  else { const parts=await q("SELECT DISTINCT customer FROM command_payments WHERE command_id="+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[c.id]); customers=parts.map(x=>String(x.customer||c.customer||'').trim()).filter(Boolean); }
-  for(const customer of [...new Set(customers)]){
-   const original=String(c.payment||'').toLowerCase()==='fiado'?Number(c.total||0):(await q("SELECT amount,customer FROM command_payments WHERE command_id="+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[c.id])).filter(x=>normText(x.customer||c.customer||'')===normText(customer)).reduce((sum,row)=>sum+Number(row.amount||0),0);
+  const parts=await q("SELECT amount,customer FROM command_payments WHERE command_id="+(isPg?'$1':'?')+" AND LOWER(payment)='fiado'",[c.id]);
+  let customers=parts.map(x=>String(x.customer||c.customer||'').trim()).filter(Boolean);
+  if(!parts.length&&String(c.payment||'').toLowerCase()==='fiado'){
+   const receipts=await q('SELECT customer_name FROM command_receipts WHERE command_id='+(isPg?'$1':'?'),[c.id]);
+   customers=receipts.map(x=>String(x.customer_name||'').trim()).filter(Boolean);
+   if(!customers.length)customers=[String(c.customer||'').trim()];
+  }
+  customers=[...new Set(customers.filter(Boolean))];
+  for(const customer of customers){
+   const original=parts.length?parts.filter(x=>normalizeFiadoCustomer(x.customer||c.customer||'')===normalizeFiadoCustomer(customer)).reduce((sum,row)=>sum+Number(row.amount||0),0):await (async()=>{const receipts=await q('SELECT customer_name,fiado_amount FROM command_receipts WHERE command_id='+(isPg?'$1':'?'),[c.id]);const receipt=receipts.find(x=>normalizeFiadoCustomer(x.customer_name||'')===normalizeFiadoCustomer(customer));return receipt?Number(receipt.fiado_amount||0):Number(c.total||0)})();
    const remaining=await commandFiadoBalance(c,customer); const paid=Math.max(0,Math.round((original-remaining)*100)/100);
-   if(remaining>0.001)out.push({...c,customer,fiado_total:original,paid,remaining,fiado_customer:customer});
+   if(original>0&&remaining>0.001)out.push({...c,customer,fiado_total:original,paid,remaining,fiado_customer:customer});
   }
  }
  return out;
