@@ -56,7 +56,7 @@ function initSqlite(){
  db.exec('UPDATE products SET print_command=prepare_kitchen WHERE print_command=0 AND prepare_kitchen=1');
  const orderCols=db.prepare('PRAGMA table_info(orders)').all().map(c=>c.name); if(!orderCols.includes('payment_confirmed')) db.exec('ALTER TABLE orders ADD COLUMN payment_confirmed INTEGER NOT NULL DEFAULT 0');
  for(const [col,def] of [['sale_label',"TEXT DEFAULT ''"],['stock_qty','REAL DEFAULT 0'],['stock_unit',"TEXT DEFAULT 'un'"]]){const cols=db.prepare('PRAGMA table_info(order_items)').all().map(c=>c.name);if(!cols.includes(col))db.exec(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`);}
- const commandCols=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['sale_label',"TEXT DEFAULT ''"],['stock_qty','REAL DEFAULT 0'],['stock_unit',"TEXT DEFAULT 'un'"],['stock_deducted','INTEGER NOT NULL DEFAULT 0']])if(!commandCols.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
+ const commandCols=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['sale_label',"TEXT DEFAULT ''"],['stock_qty','REAL DEFAULT 0'],['stock_unit',"TEXT DEFAULT 'un'"],['stock_deducted','INTEGER NOT NULL DEFAULT 0'],['kitchen_printed','INTEGER NOT NULL DEFAULT 0']])if(!commandCols.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
  const cmdCols2=db.prepare('PRAGMA table_info(commands)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TEXT']])if(!cmdCols2.includes(col))db.exec(`ALTER TABLE commands ADD COLUMN ${col} ${def}`);
  const itemCols2=db.prepare('PRAGMA table_info(command_items)').all().map(c=>c.name);for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['notes',"TEXT DEFAULT ''"]])if(!itemCols2.includes(col))db.exec(`ALTER TABLE command_items ADD COLUMN ${col} ${def}`);
  const orderStockCols=db.prepare('PRAGMA table_info(orders)').all().map(c=>c.name);if(!orderStockCols.includes('stock_deducted'))db.exec('ALTER TABLE orders ADD COLUMN stock_deducted INTEGER NOT NULL DEFAULT 0');
@@ -124,6 +124,7 @@ async function initPg(){
  await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_confirmed BOOLEAN NOT NULL DEFAULT FALSE');
  await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE');
  for(const t of ['order_items','command_items']){await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS sale_label TEXT DEFAULT ''`);await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS stock_qty NUMERIC(12,4) DEFAULT 0`);await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS stock_unit TEXT DEFAULT 'un'`);} await db.query('ALTER TABLE command_items ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE');
+ await db.query('ALTER TABLE command_items ADD COLUMN IF NOT EXISTS kitchen_printed BOOLEAN NOT NULL DEFAULT FALSE');
  for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['waiter_table',"TEXT DEFAULT ''"],['close_requested_at','TIMESTAMP']])await db.query(`ALTER TABLE commands ADD COLUMN IF NOT EXISTS ${col} ${def}`);
  for(const [col,def] of [['waiter_number',"TEXT DEFAULT ''"],['waiter_name',"TEXT DEFAULT ''"],['notes',"TEXT DEFAULT ''"]])await db.query(`ALTER TABLE command_items ADD COLUMN IF NOT EXISTS ${col} ${def}`);
  await db.query("ALTER TABLE fiado_payments ADD COLUMN IF NOT EXISTS customer TEXT NOT NULL DEFAULT ''");
@@ -289,7 +290,7 @@ async function restoreSaleInventory(...args){return withInventoryLock(()=>restor
 
 
 app.get('/api/health',(req,res)=>res.json({ok:true,version:'4.0.0',database:isPg?'postgres':'sqlite',adminConfigured:Boolean(process.env.SENHA_DE_ADMINISTRADOR||process.env.ADMIN_PASSWORD)}));
-async function enqueuePrint(jobKey,kind,payload){try{const key=String(jobKey),printPayload={companyName:'ESPETINHO DO REINALDO',cnpj:'48.508.407/0001-50',...payload},data=JSON.stringify(printPayload);if(isPg)await db.query('INSERT INTO print_jobs(job_key,kind,payload) VALUES($1,$2,$3) ON CONFLICT(job_key) DO NOTHING',[key,kind,data]);else await run('INSERT OR IGNORE INTO print_jobs(job_key,kind,payload) VALUES(?,?,?)',[key,kind,data]);return true;}catch(e){console.error('Falha ao criar trabalho de impressão:',e);return false}}
+async function enqueuePrint(jobKey,kind,payload){try{const key=String(jobKey),printPayload={companyName:'ESPETINHO DO REINALDO',cnpj:'48.508.407/0001-50',...payload},data=JSON.stringify(printPayload);if(isPg)await db.query('INSERT INTO print_jobs(job_key,kind,payload) VALUES($1,$2,$3) ON CONFLICT(job_key) DO NOTHING',[key,kind,data]);else await run('INSERT OR IGNORE INTO print_jobs(job_key,kind,payload) VALUES(?,?,?)',[key,kind,data]);}catch(e){console.error('Falha ao criar trabalho de impressão:',e)}}
 function bridgeAuth(req,res,next){if(!PRINTER_BRIDGE_TOKEN)return res.status(503).json({error:'PRINTER_BRIDGE_TOKEN não configurado no servidor'});if(String(req.headers['x-printer-token']||'')!==PRINTER_BRIDGE_TOKEN)return res.status(401).json({error:'Token da impressora inválido'});next()}
 app.get('/api/printer/next',bridgeAuth,async(req,res)=>{try{let job;if(isPg){const r=await db.query("UPDATE print_jobs SET status='printing',attempts=attempts+1,claimed_at=CURRENT_TIMESTAMP WHERE id=(SELECT id FROM print_jobs WHERE status='pending' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *");job=r.rows[0]}else{const candidate=await one("SELECT * FROM print_jobs WHERE status='pending' ORDER BY id LIMIT 1");if(candidate){await run("UPDATE print_jobs SET status='printing',attempts=attempts+1,claimed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",[candidate.id]);job=await one("SELECT * FROM print_jobs WHERE id=? AND status='printing'",[candidate.id])}}if(!job)return res.status(204).end();res.json({...job,payload:JSON.parse(job.payload)})}catch(e){console.error('Fila de impressão:',e);res.status(500).json({error:'Falha ao consultar fila'})}});
 app.post('/api/printer/:id/ack',bridgeAuth,async(req,res)=>{try{const id=Number(req.params.id),ok=req.body.ok===true,status=ok?'printed':'pending',error=String(req.body.error||'').slice(0,500);if(isPg)await db.query('UPDATE print_jobs SET status=$1,printed_at=CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE printed_at END,last_error=$3 WHERE id=$4',[status,ok,error,id]);else await run('UPDATE print_jobs SET status=?,printed_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE printed_at END,last_error=? WHERE id=?',[status,ok?1:0,error,id]);res.json({ok:true})}catch(e){res.status(500).json({error:'Falha ao confirmar impressão'})}});
@@ -726,29 +727,41 @@ app.post('/api/admin/orders/:id/confirm-payment',auth,async(req,res)=>{try{const
 
 app.get('/api/admin/cash',auth,async(req,res)=>{
  try{
-  // Garante que comandas antigas fechadas no fiado apareçam uma única vez.
-  // Se já existir o lançamento identificado com o cliente, não cria outro genérico.
-  const fiadoCommands=await q("SELECT * FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
-  for(const command of fiadoCommands){
-   const description='Comanda '+command.number+' - Fiado';
-   const related=await q(
-    'SELECT id,description FROM cash WHERE type='+(isPg?'$1':'?')+' AND LOWER(payment)='+(isPg?'$2':'?'),
-    ['fiado','fiado']
-   );
-   const alreadyListed=related.some(row=>{
-    const current=String(row.description||'');
-    return current===description || current.startsWith(description+' - Cliente:');
-   });
-   if(!alreadyListed)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['fiado',description,Number(command.total)||0,'fiado']);
+  // A consulta do caixa nunca deve criar movimentações. Fiado pendente é
+  // acompanhado na tela Fiado/Receber, não deve ser lançado aqui como venda do dia.
+  const fiadoCommands=await q("SELECT number,created_at,closed_at FROM commands WHERE status='fechada' AND LOWER(payment)='fiado'");
+  const fiadoCommandDates=new Map(fiadoCommands.map(command=>[
+   String(command.number),
+   new Date(command.closed_at||command.created_at||0).getTime()
+  ]));
+  const allCashRows=await q('SELECT * FROM cash ORDER BY id DESC');
+  // Oculta apenas registros automáticos antigos criados indevidamente pela
+  // consulta anterior. A descrição pode conter também o nome do cliente; por
+  // isso identificamos o número da comanda pelo prefixo, não por igualdade.
+  // Nenhum dado é apagado ou alterado no banco.
+  const rows=allCashRows.filter(row=>{
+   if(String(row.type||'').toLowerCase()!=='fiado')return true;
+   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Fiado(?:\s+-|$)/i);
+   if(!match)return true;
+   const commandDate=fiadoCommandDates.get(String(match[1]));
+   if(commandDate===undefined)return true;
+   const cashDate=new Date(row.created_at||0).getTime();
+   return !Number.isFinite(commandDate)||!Number.isFinite(cashDate)||cashDate<=commandDate+60000;
+  });
+  // Apenas complementa o texto exibido com o responsável da comanda.
+  // Não grava no banco e não altera valores, tipos, datas, filtros ou totais.
+  const commandOwners=await q('SELECT number,customer FROM commands');
+  const ownerByNumber=new Map(commandOwners.map(command=>[
+   String(command.number),String(command.customer||'').trim()
+  ]));
+  for(const row of rows){
+   const match=String(row.description||'').match(/^Comanda\s+(\d+)\s+-\s+Pagamento\b/i);
+   if(!match)continue;
+   const owner=ownerByNumber.get(match[1]);
+   if(owner&&!/\bResponsável:/i.test(String(row.description||''))){
+    row.description=String(row.description)+' - Responsável: '+owner;
+   }
   }
-  // Oculta somente a linha genérica quando a mesma comanda já tem linha identificada.
-  // Não apaga nem altera registros; os demais movimentos permanecem intactos.
-  let rows=await q('SELECT * FROM cash ORDER BY id DESC');
-  const detailedFiadoCommands=new Set(
-   rows.filter(row=>row.type==='fiado' && String(row.description||'').includes(' - Fiado - Cliente:'))
-       .map(row=>String(row.description||'').split(' - Fiado - Cliente:')[0]+' - Fiado')
-  );
-  rows=rows.filter(row=>!(row.type==='fiado' && detailedFiadoCommands.has(String(row.description||''))));
   // Fiado/promissória é pendência, não dinheiro recebido; fica fora das entradas e do saldo.
   const normalizePayment=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');
   let totalEntradas=0,totalSaidas=0;
@@ -1101,7 +1114,7 @@ app.post('/api/admin/commands',auth,async(req,res)=>{
  }
 });
 
-app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,product=null,sale=null,inventoryApplied=false,commandId=Number(req.params.id);try{const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);if(!command)return res.status(404).json({error:'Comanda não encontrada'});if(command.status!=='aberta')return res.status(400).json({error:'Esta comanda não está aberta'});const productId=Number(req.body.product_id),qty=Number(req.body.qty);const requestedNotes=String(req.body.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0)return res.status(400).json({error:'Produto e quantidade válidos são obrigatórios'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1))return res.status(400).json({error:'Produto indisponível'});if(String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Este cadastro é um insumo e não pode ser vendido.'});const isKitchenProduct=product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1));const itemNotes=isKitchenProduct?requestedNotes:'';try{sale=resolveSale(product,req.body.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10) RETURNING id',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,commandId]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?)',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,commandId]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);if(product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1))){const last=await one('SELECT * FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);if(last)await enqueuePrint('kitchen-command-item-'+last.id,'kitchen',{title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',items:[{name:product.name+(sale.label?' — '+sale.label:''),qty,total:line,notes:itemNotes}],notes:itemNotes,created_at:new Date().toISOString()});}const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);res.json({ok:true,command:updated,items});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno automático de falha no lançamento da comanda');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(restoreError){console.error('Falha ao estornar estoque após erro:',restoreError)}}console.error('Erro ao lançar item na comanda:',e);res.status(500).json({error:e.message||'Erro ao lançar produto na comanda'});}});
+app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,product=null,sale=null,inventoryApplied=false,commandId=Number(req.params.id);try{const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);if(!command)return res.status(404).json({error:'Comanda não encontrada'});if(command.status!=='aberta')return res.status(400).json({error:'Esta comanda não está aberta'});const productId=Number(req.body.product_id),qty=Number(req.body.qty);const requestedNotes=String(req.body.notes||'').trim().slice(0,240);if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0)return res.status(400).json({error:'Produto e quantidade válidos são obrigatórios'});product=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[productId]);if(!product||!(product.active===true||product.active===1))return res.status(400).json({error:'Produto indisponível'});if(String(product.product_type||'venda')==='insumo')return res.status(400).json({error:'Este cadastro é um insumo e não pode ser vendido.'});const isKitchenProduct=product.print_command===true||product.print_command===1||((product.print_command===undefined||product.print_command===null)&&(product.prepare_kitchen===true||product.prepare_kitchen===1));const itemNotes=isKitchenProduct?requestedNotes:'';try{sale=resolveSale(product,req.body.sale_option_key,qty)}catch(e){return res.status(400).json({error:e.message})}const line=sale.price*qty;const recipe=await getRecipeRows(product.id);if(recipe.length)await ensureStockAvailable(recipe.map(r=>({product_id:Number(r.ingredient_id),stock_qty:Number(r.quantity||0)*qty})));else if(sale.stockQty>0)await ensureStockAvailable([{product_id:product.id,stock_qty:sale.stockQty}]);if(isPg){const r=await db.query('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10) RETURNING id',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.rows[0].id;await db.query('UPDATE commands SET total=COALESCE(total,0)+$1 WHERE id=$2',[line,commandId]);}else{const r=await run('INSERT INTO command_items(command_id,product_id,name,qty,unit_price,total,sale_label,stock_qty,stock_unit,stock_deducted,notes) VALUES(?,?,?,?,?,?,?,?,?,0,?)',[commandId,product.id,product.name+(sale.label?' — '+sale.label:''),qty,sale.price,line,sale.label,sale.stockQty,sale.stockUnit,itemNotes]);itemId=r.lastID;await run('UPDATE commands SET total=COALESCE(total,0)+? WHERE id=?',[line,commandId]);}const applied=await applySaleInventory(product.id,qty,sale.stockQty,sale.stockUnit,'command',Number(itemId),'Comanda '+command.number+' — '+(sale.label||product.name));inventoryApplied=applied.deducted;if(inventoryApplied)await run('UPDATE command_items SET stock_deducted='+(isPg?'TRUE':'1')+' WHERE id='+(isPg?'$1':'?'),[itemId]);const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[commandId]);res.json({ok:true,command:updated,items});}catch(e){if(itemId!==null){try{if(inventoryApplied)await restoreSaleInventory(Number(product?.id),Number(sale?.stockQty||0),sale?.stockUnit||'un','command',Number(itemId),'Estorno automático de falha no lançamento da comanda');await run('DELETE FROM command_items WHERE id='+(isPg?'$1':'?'),[itemId]);const sums=await q('SELECT COALESCE(SUM(total),0) AS total FROM command_items WHERE command_id='+(isPg?'$1':'?'),[commandId]);await run('UPDATE commands SET total='+(isPg?'$1':'?')+' WHERE id='+(isPg?'$2':'?'),[Number(sums[0]?.total||0),commandId]);}catch(restoreError){console.error('Falha ao estornar estoque após erro:',restoreError)}}console.error('Erro ao lançar item na comanda:',e);res.status(500).json({error:e.message||'Erro ao lançar produto na comanda'});}});
 
 
 // O painel chama esta rota ao sair da tela de lançamento da comanda.
@@ -1110,15 +1123,29 @@ app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,p
 // sem reenviar os mesmos itens e provocar impressão duplicada.
 app.post('/api/admin/commands/:id/print-kitchen-pending',auth,async(req,res)=>{
  try{
-  const id=Number(req.params.id);
-  if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Comanda inválida.'});
-  const command=await one('SELECT id FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
+  const commandId=Number(req.params.id);
+  if(!Number.isInteger(commandId)||commandId<=0)return res.status(400).json({error:'Comanda inválida.'});
+  const command=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[commandId]);
   if(!command)return res.status(404).json({error:'Comanda não encontrada.'});
-  return res.json({ok:true,queued:0,alreadyQueued:true,message:'Os produtos de cozinha são enviados à fila no lançamento.'});
- }catch(e){
-  console.error('Confirmação de impressão da cozinha:',e);
-  return res.status(500).json({error:'Não foi possível confirmar a impressão da cozinha.'});
- }
+  if(command.status!=='aberta')return res.json({ok:true,printed_count:0,skipped:true});
+  const pending=await q(
+   'SELECT ci.id,ci.name,ci.qty,ci.total,ci.notes,ci.unit_price,p.print_command,p.prepare_kitchen FROM command_items ci LEFT JOIN products p ON p.id=ci.product_id WHERE ci.command_id='+(isPg?'$1':'?')+' AND ci.kitchen_printed='+(isPg?'FALSE':'0')+' ORDER BY ci.id',
+   [commandId]
+  );
+  const kitchenItems=pending.filter(item=>item.print_command===true||item.print_command===1||item.prepare_kitchen===true||item.prepare_kitchen===1);
+  if(!kitchenItems.length)return res.json({ok:true,printed_count:0});
+  const ids=kitchenItems.map(item=>Number(item.id));
+  const jobKey='kitchen-command-'+commandId+'-items-'+ids.join('-');
+  const queued=await enqueuePrint(jobKey,'kitchen',{
+   title:'COMANDA — COZINHA',command:command.number,customer:command.customer||'',
+   items:kitchenItems.map(item=>({name:item.name,qty:Number(item.qty||1),total:Number(item.total||0),unit_price:Number(item.unit_price||0),notes:item.notes||''})),
+   created_at:nowBrazilIso()
+  });
+  if(!queued)return res.status(500).json({error:'Não foi possível colocar o pedido na fila de impressão. Tente novamente.'});
+  const placeholders=ids.map((_,i)=>isPg?'$'+(i+2):'?').join(',');
+  await run('UPDATE command_items SET kitchen_printed='+(isPg?'TRUE':'1')+' WHERE command_id='+(isPg?'$1':'?')+' AND id IN ('+placeholders+') AND kitchen_printed='+(isPg?'FALSE':'0'),[commandId,...ids]);
+  res.json({ok:true,printed_count:ids.length});
+ }catch(e){console.error('Erro ao agrupar impressão da cozinha:',e);res.status(500).json({error:e.message||'Não foi possível imprimir os itens de produção.'});}
 });
 
 // Remove um produto somente de uma comanda que ainda está aberta e devolve o estoque já baixado.
@@ -1206,16 +1233,13 @@ app.post('/api/admin/fiado/payments',auth,async(req,res)=>{
    prepared.push({c,customer,amount,remaining});
   }
   const total=prepared.reduce((sum,x)=>sum+x.amount,0);
-  const receiptCommands=[];
   for(const x of prepared){
    await run('INSERT INTO fiado_payments(command_id,customer,amount,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[x.c.id,x.customer,x.amount,payment]);
    const left=Math.max(0,Math.round((x.remaining-x.amount)*100)/100);
    const description='Recebimento fiado - Cliente: '+x.customer+' - Comanda '+x.c.number+(left<=0.001?' - Quitada':' - Parcial');
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',['entrada',description,x.amount,payment]);
-   receiptCommands.push({number:x.c.number,customer:x.customer,amount:x.amount,remaining:left});
   }
-  const printQueued=await enqueuePrint('fiado-receipt-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),'receipt',{title:'COMPROVANTE DE RECEBIMENTO DE FIADO',customer:prepared[0]?.customer||'',payment,total,commands:receiptCommands,items:receiptCommands.map(x=>({name:'Comanda '+x.number+' — '+x.customer,qty:1,unit_price:x.amount,total:x.amount})),subtotal:total,total,notes:'Recebimento de fiado registrado. Saldo restante por comanda informado acima.',created_at:new Date().toISOString()});
-  res.json({ok:true,total,print_queued:printQueued,...(!printQueued?{print_message:'Recebimento registrado, mas não foi possível enviar o comprovante para a fila de impressão.'}:{}),commands:prepared.map(x=>({number:x.c.number,customer:x.customer,amount:x.amount}))});
+  res.json({ok:true,total,commands:prepared.map(x=>({number:x.c.number,customer:x.customer,amount:x.amount}))});
  }catch(e){console.error('Erro ao registrar recebimento de fiado:',e);res.status(500).json({error:'Não foi possível registrar o recebimento.'})}
 });
 
@@ -1237,7 +1261,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
    const cents=Math.round(Number(row?.amount)*100);
    if(!methods.includes(method))return res.status(400).json({error:'Escolha uma forma de pagamento válida em cada lançamento.'});
    if(!Number.isFinite(cents)||cents<=0)return res.status(400).json({error:'Informe um valor maior que zero para cada forma de pagamento.'});
-   const customer=String(row?.customer||'').trim();
+   const customer=method==='fiado'?String(row?.customer||'').trim():'';
    if(method==='fiado'&&!customer)return res.status(400).json({error:'Selecione um cliente para cada lançamento de fiado.'});
    normalized.push({payment:method,amount:cents/100,cents,customer});
   }
@@ -1269,7 +1293,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
   if(!changed.changes)return res.status(409).json({error:'Esta comanda já foi finalizada. Atualize a tela.'});
   for(const part of normalized){
    await run('INSERT INTO command_payments(command_id,payment,amount,customer) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[id,part.payment,part.amount,part.customer||'']);
-   const description=part.payment==='fiado'?'Comanda '+c.number+' - Fiado - Cliente: '+part.customer:'Comanda '+c.number+' - Pagamento '+part.payment+(part.customer?' - Responsável: '+part.customer:'');
+   const description=part.payment==='fiado'?'Comanda '+c.number+' - Fiado - Cliente: '+part.customer:'Comanda '+c.number+' - Pagamento '+part.payment;
    await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),[part.payment==='fiado'?'fiado':'entrada',description,part.amount,part.payment]);
   }
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
@@ -1280,7 +1304,7 @@ app.put('/api/admin/commands/:id/close',auth,async(req,res)=>{
 // Confirma o pagamento de uma conta fechada que ainda estava pendente. Rejeita duplicação.
 app.put('/api/admin/commands/:id/pay',auth,async(req,res)=>{
  try{
-  const id=Number(req.params.id);const payment=String(req.body.payment||'').trim().toLowerCase();const customer=String(req.body.customer||'').trim();
+  const id=Number(req.params.id);const payment=String(req.body.payment||'').trim().toLowerCase();
   if(!['pix','dinheiro','debito','credito'].includes(payment))return res.status(400).json({error:'Escolha uma forma de pagamento válida.'});
   const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
   if(!c)return res.status(404).json({error:'Comanda não encontrada.'});
@@ -1293,11 +1317,10 @@ app.put('/api/admin/commands/:id/pay',auth,async(req,res)=>{
    [payment,id]
   );
   if(!changed.changes)return res.status(409).json({error:'Esta conta já foi paga ou deixou de estar pendente. Atualize a tela antes de tentar novamente.'});
-  await run('INSERT INTO command_payments(command_id,payment,amount,customer) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?')+')',[id,payment,Number(c.total),customer]);
   const description='Comanda '+c.number;
   // Só a requisição que alterou o estado pode lançar a entrada no caixa.
   const exists=await one('SELECT id FROM cash WHERE description='+(isPg?'$1':'?'),[description]);
-  if(!exists)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['entrada',description+(customer?' - Responsável: '+customer:''),Number(c.total),payment]);
+  if(!exists)await run('INSERT INTO cash(type,description,value,payment) VALUES('+(isPg?'$1,$2,$3,$4':'?,?,?,?)'),['entrada',description,Number(c.total),payment]);
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,command:updated});
  }catch(e){console.error('Erro ao registrar pagamento da comanda:',e);res.status(500).json({error:'Não foi possível registrar o pagamento.'})}
 });
