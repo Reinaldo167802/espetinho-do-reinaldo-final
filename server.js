@@ -1136,6 +1136,23 @@ app.post('/api/admin/commands/:id/items',auth,async(req,res)=>{let itemId=null,p
 // Os itens marcados para cozinha já são enviados à fila no momento em que
 // são lançados (kitchen-command-item-ID). Aqui apenas confirmamos a operação,
 // sem reenviar os mesmos itens e provocar impressão duplicada.
+app.put('/api/admin/commands/:id/delivery-fee',auth,async(req,res)=>{
+ try{
+  const id=Number(req.params.id),fee=Number(String(req.body.delivery_fee??'').replace(',','.'));
+  if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Comanda inválida.'});
+  if(!Number.isFinite(fee)||fee<0||fee>10000)return res.status(400).json({error:'Informe uma taxa de entrega válida entre R$ 0,00 e R$ 10.000,00.'});
+  const c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
+  if(!c)return res.status(404).json({error:'Comanda não encontrada.'});
+  if(c.status!=='aberta')return res.status(400).json({error:'A taxa só pode ser alterada enquanto a comanda estiver aberta.'});
+  const oldFee=Math.max(0,Number(c.delivery_fee||0));
+  const subtotal=Math.max(0,Number(c.total||0)-oldFee);
+  const roundedFee=Math.round(fee*100)/100;
+  const total=Math.round((subtotal+roundedFee)*100)/100;
+  await run('UPDATE commands SET delivery_fee='+(isPg?'$1':'?')+',total='+(isPg?'$2':'?')+' WHERE id='+(isPg?'$3':'?'),[roundedFee,total,id]);
+  res.json({ok:true,delivery_fee:roundedFee,total});
+ }catch(e){console.error('Erro ao salvar taxa de entrega da comanda:',e);res.status(500).json({error:'Não foi possível salvar a taxa de entrega.'});}
+});
+
 app.post('/api/admin/commands/:id/print-kitchen-pending',auth,async(req,res)=>{
  try{
   const commandId=Number(req.params.id);
