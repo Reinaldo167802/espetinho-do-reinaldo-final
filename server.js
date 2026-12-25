@@ -319,7 +319,18 @@ app.post('/api/admin/customers/:id/receipts/:receiptId/print',auth,async(req,res
 app.post('/api/admin/print/command/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id),c=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);
  if(!c)return res.status(404).json({error:'Comanda não encontrada'});
- const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
+ const rawItems=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
+ const groupedItems=new Map(),items=[];
+ for(const item of rawItems){
+  const productId=Number(item.product_id||0);
+  const nameKey=String(item.name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase().replace(/\\s+/g,' ');
+  const price=Number(item.unit_price||0);
+  const identity=productId>0?'id:'+productId:'name:'+nameKey;
+  const key=identity+'|'+price.toFixed(4);
+  const current=groupedItems.get(key);
+  if(current){current.qty+=Number(item.qty||1);current.total+=Number(item.total||0);}
+  else{const grouped={...item,qty:Number(item.qty||1),total:Number(item.total||0)};groupedItems.set(key,grouped);items.push(grouped);}
+ }
  let payments=await q('SELECT payment,amount,customer FROM command_payments WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[id]);
  if(!payments.length&&c.payment)payments=[{payment:c.payment,amount:Number(c.total||0),customer:c.customer||''}];
  const stage=String(req.body.stage||'conferencia');
