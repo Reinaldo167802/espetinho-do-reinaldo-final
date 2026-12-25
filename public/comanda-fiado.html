@@ -17,9 +17,11 @@ function groupReceiptItems(items){
  const grouped=new Map(),result=[];
  for(const item of (Array.isArray(items)?items:[])){
   const code=String(item.internal_code||'').trim().toUpperCase();
+  const productId=Number(item.product_id||0);
+  const nameKey=String(item.name||item.product_name||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase().replace(/\\s+/g,' ');
   const price=Number(item.unit_price||0);
-  if(!code){result.push({...item});continue;}
-  const key=code+'|'+price.toFixed(4);
+  const identity=code?'code:'+code:(productId>0?'id:'+productId:'name:'+nameKey);
+  const key=identity+'|'+price.toFixed(4);
   const current=grouped.get(key);
   if(current){current.qty+=Number(item.qty||1);current.total+=Number(item.total||0);}
   else{const copy={...item,qty:Number(item.qty||1),total:Number(item.total||0)};grouped.set(key,copy);result.push(copy);}
