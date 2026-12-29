@@ -1370,6 +1370,96 @@ app.put('/api/admin/commands/:id/pay',auth,async(req,res)=>{
  }catch(e){console.error('Erro ao registrar pagamento da comanda:',e);res.status(500).json({error:'Não foi possível registrar o pagamento.'})}
 });
 
+
+
+// RESTAURAÇÃO CIRÚRGICA DOS RELATÓRIOS — rotas recuperadas da versão de 22/12/2026.
+app.get('/api/admin/reports/performance',auth,async(req,res)=>{
+ try{
+  const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
+  const dateKey=v=>{if(!v)return '';if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(v);const m=String(v).match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:''};
+  const normalize=v=>{const n=String(v||'outros').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');if(['debit','cartaodedebito','cartaoemdebito'].includes(n))return 'debito';if(['credit','cartaodecredito','cartaoemcredito'].includes(n))return 'credito';if(['cash','dinheiro'].includes(n))return 'dinheiro';return n||'outros';};
+  const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to};
+  const commands=await q("SELECT * FROM commands WHERE status='fechada'");
+  const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
+  const pickupSales=await q("SELECT * FROM pickup_sales WHERE status='paid'");
+  const products=await q('SELECT id,name,category,cost_price FROM products');
+  const productById=new Map(products.map(p=>[String(p.id),p]));
+  const allCommandItems=await q('SELECT * FROM command_items');
+  const allCommandPayments=await q('SELECT * FROM command_payments');
+  const allOrderItems=await q('SELECT * FROM order_items');
+  const allPickupItems=await q('SELECT * FROM pickup_sale_items');
+  const fiadoRows=await q('SELECT * FROM fiado_payments');
+  const cashRows=await q("SELECT * FROM cash WHERE type='entrada'");
+  const itemsByCommand=new Map(),paymentsByCommand=new Map(),itemsByOrder=new Map(),itemsByPickup=new Map();
+  for(const x of allCommandItems){if(!itemsByCommand.has(String(x.command_id)))itemsByCommand.set(String(x.command_id),[]);itemsByCommand.get(String(x.command_id)).push(x)}
+  for(const x of allCommandPayments){if(!paymentsByCommand.has(String(x.command_id)))paymentsByCommand.set(String(x.command_id),[]);paymentsByCommand.get(String(x.command_id)).push(x)}
+  for(const x of allOrderItems){if(!itemsByOrder.has(String(x.order_id)))itemsByOrder.set(String(x.order_id),[]);itemsByOrder.get(String(x.order_id)).push(x)}
+  for(const x of allPickupItems){if(!itemsByPickup.has(String(x.sale_id)))itemsByPickup.set(String(x.sale_id),[]);itemsByPickup.get(String(x.sale_id)).push({product_id:x.product_id,name:x.product_name,qty:x.qty,unit_price:x.unit_price,total:x.total,sale_label:x.sale_label||''});}
+  const cashByOrder=new Map();for(const x of cashRows){if(x.order_id!=null)cashByOrder.set(String(x.order_id),x)}
+  const methods={dinheiro:0,pix:0,debito:0,credito:0,fiado:0,outros:0};
+  const fiadoPaidByCommand=new Map();for(const row of fiadoRows){fiadoPaidByCommand.set(String(row.command_id),(fiadoPaidByCommand.get(String(row.command_id))||0)+(Number(row.amount)||0));}
+  const productMap=new Map();let salesRevenue=0,received=0,outstanding=0,grossProfit=0,itemsWithoutCost=0,commandCount=0,orderCount=0,pickupCount=0;
+  const weekdayNames=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  const weekdayMap=new Map(weekdayNames.map(day=>[day,{day,revenue:0,count:0}]));
+  const addProducts=(rows)=>{for(const it of rows){const qty=Number(it.qty)||0,rev=Number(it.total)||qty*(Number(it.unit_price)||0);const p=productById.get(String(it.product_id));const saleLabel=String(it.sale_label||'').trim();const baseKey=String(it.product_id||it.name||'produto');/* Cada apresentação de venda precisa ser uma linha própria no relatório. */const key=baseKey+'::'+saleLabel.toLocaleLowerCase('pt-BR');const displayName=(p?.name||it.product_name||it.name||'Produto')+(saleLabel?' — '+saleLabel:'');const row=productMap.get(key)||{name:displayName,category:p?.category||'Outros',quantity:0,revenue:0};row.quantity+=qty;row.revenue+=rev;productMap.set(key,row);if(p&&Number(p.cost_price)>0)grossProfit+=rev-qty*Number(p.cost_price);else{itemsWithoutCost+=1;}}};
+  const addWeekday=(date,amount)=>{const k=dateKey(date);if(!k)return;const [y,m,d]=k.split('-').map(Number);const idx=new Date(y,m-1,d).getDay();const row=weekdayMap.get(weekdayNames[idx]);row.revenue+=amount;row.count+=1;};
+  for(const c of commands){
+   const date=c.closed_at||c.created_at,saleInRange=inRange(date),total=Number(c.total)||0;
+   const pays=paymentsByCommand.get(String(c.id))||[];
+   if(saleInRange){commandCount++;salesRevenue+=total;addWeekday(date,total);addProducts(itemsByCommand.get(String(c.id))||[]);}
+   if(pays.length){let fiadoOriginal=0;for(const pay of pays){const amount=Number(pay.amount)||0;let method=normalize(pay.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';if(method==='fiado'){fiadoOriginal+=amount;if(saleInRange)methods.fiado+=amount;}else if(inRange(pay.created_at||date)){methods[method]+=amount;received+=amount;}}
+    if(saleInRange)outstanding+=Math.max(0,fiadoOriginal-(fiadoPaidByCommand.get(String(c.id))||0));
+   }else{
+    const method=normalize(c.payment);
+    if(saleInRange&&method==='pendente')outstanding+=total;
+    else if(saleInRange&&method==='fiado'){methods.fiado+=total;outstanding+=Math.max(0,total-(fiadoPaidByCommand.get(String(c.id))||0));}
+    else if(method&&method!=='pendente'){
+     const commandLabel='Comanda '+String(c.number);const cash=cashRows.find(x=>{const label=String(x.description||'');return label===commandLabel||label.startsWith(commandLabel+' -');});
+     if(inRange(cash?.created_at||date)){const amount=cash?Number(cash.value)||total:total;const key=Object.prototype.hasOwnProperty.call(methods,method)?method:'outros';methods[key]+=amount;received+=amount;}
+    }
+   }
+  }
+  for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashByOrder.get(String(o.id));const date=cash?.created_at||o.created_at;if(!inRange(date))continue;orderCount++;const total=Number(o.total)||0;salesRevenue+=total;received+=total;addWeekday(date,total);let method=normalize(cash?.payment||o.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByOrder.get(String(o.id))||[]);}
+  for(const sale of pickupSales){if(!inRange(sale.created_at))continue;pickupCount++;const total=Number(sale.total)||0;salesRevenue+=total;received+=total;addWeekday(sale.created_at,total);let method=normalize(sale.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByPickup.get(String(sale.id))||[]);}
+  let fiadoReceived=0;for(const row of fiadoRows){if(inRange(row.created_at)){const amount=Number(row.amount)||0;fiadoReceived+=amount;received+=amount;let method=normalize(row.payment);if(!Object.prototype.hasOwnProperty.call(methods,method)||method==='fiado')method='outros';methods[method]+=amount;}}
+  const allProducts=[...productMap.values()].sort((a,b)=>b.quantity-a.quantity);
+  const categoryMap=new Map();
+  for(const p of allProducts){const category=String(p.category||'Outros');const row=categoryMap.get(category)||{category,products:0,quantity:0,revenue:0};row.products++;row.quantity+=Number(p.quantity)||0;row.revenue+=Number(p.revenue)||0;categoryMap.set(category,row);}
+  const categories=[...categoryMap.values()].sort((a,b)=>b.revenue-a.revenue);
+  const topQuantity=allProducts.slice(0,10);
+  const topRevenue=[...allProducts].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
+  const saleCount=commandCount+orderCount+pickupCount;
+  res.json({from,to,salesRevenue,received,outstanding,grossProfit,itemsWithoutCost,commandCount,orderCount,pickupCount,saleCount,averageTicket:saleCount?salesRevenue/saleCount:0,payments:methods,fiadoReceived,topQuantity,topRevenue,allProducts,categories,weekdays:[...weekdayMap.values()]});
+ }catch(e){console.error('Erro no relatório de desempenho:',e);res.status(500).json({error:'Erro ao calcular o relatório de desempenho.'});}
+});
+
+
+
+app.get('/api/admin/reports/sales',auth,async(req,res)=>{
+ try{
+  const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
+  const dateKey=v=>{if(!v)return '';if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(v);const m=String(v).match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:'';};
+  const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to;};
+  const dateLabel=v=>{if(!v)return '';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});};
+  const methodLabel=v=>({pix:'Pix',dinheiro:'Dinheiro',debito:'Cartão de débito',credito:'Cartão de crédito',fiado:'Fiado',pendente:'Pendente',outros:'Outros'})[String(v||'').toLowerCase()]||String(v||'Não informado');
+  const out=[];
+  const commands=await q("SELECT * FROM commands WHERE status='fechada'");
+  const cmdPays=await q('SELECT * FROM command_payments');
+  const fiado=await q('SELECT * FROM fiado_payments');
+  for(const c of commands){const date=c.closed_at||c.created_at;if(!inRange(date))continue;const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);let pays=cmdPays.filter(x=>String(x.command_id)===String(c.id)).map(x=>({payment:x.payment,amount:Number(x.amount)||0,customer:x.customer||'',payment_label:methodLabel(x.payment)}));const legacy=String(c.payment||'').toLowerCase();if(!pays.length&&legacy&&legacy!=='pendente')pays=[{payment:legacy,amount:Number(c.total)||0,customer:'',payment_label:methodLabel(legacy)}];for(const f of fiado.filter(x=>String(x.command_id)===String(c.id)))pays.push({payment:f.payment,amount:Number(f.amount)||0,customer:f.customer||'',payment_label:methodLabel(f.payment)+' (recebimento de fiado)'});const subtotal=items.reduce((n,it)=>n+(Number(it.total)||0),0);out.push({source:'command',id:c.id,reference:'Comanda '+c.number,customer:c.customer||'',type_label:'Comanda',date,date_label:dateLabel(date),total:Number(c.total)||0,subtotal:Math.max(0,subtotal),delivery_fee:Math.max(0,Number(c.delivery_fee)||0),payment_label:pays.map(x=>x.payment_label).filter(Boolean).join(', ')||methodLabel(c.payment),payments:pays,status_label:legacy==='pendente'?'Fechada — aguardando pagamento':'Fechada',items:items.map(it=>({...it,name:it.name||'Produto'}))});}
+  const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
+  const cashRows=await q("SELECT * FROM cash WHERE type='entrada'");
+  for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashRows.find(x=>String(x.order_id)===String(o.id))||cashRows.find(x=>String(x.description||'')==='Pedido #'+o.id);const date=cash?.created_at||o.created_at;if(!inRange(date))continue;const items=await q('SELECT * FROM order_items WHERE order_id='+(isPg?'$1':'?')+' ORDER BY id',[o.id]);const subtotal=items.reduce((n,it)=>n+(Number(it.total)||0),0);const fee=Math.max(0,(Number(o.total)||0)-subtotal);const pay= cash?.payment||o.payment||'';out.push({source:'order',id:o.id,reference:'Pedido #'+o.id,customer:o.customer_name||'',type_label:o.type==='entrega'?'Pedido — entrega':'Pedido online/balcão',date,date_label:dateLabel(date),total:Number(o.total)||0,subtotal,delivery_fee:fee,payment_label:methodLabel(pay),payments:pay?[{payment:pay,amount:Number(o.total)||0,customer:'',payment_label:methodLabel(pay)}]:[],status_label:'Pagamento confirmado',notes:o.notes||'',items:items.map(it=>({...it}))});}
+  const pickups=await q("SELECT * FROM pickup_sales WHERE status='paid'");
+  for(const sale of pickups){if(!inRange(sale.created_at))continue;const items=await q('SELECT * FROM pickup_sale_items WHERE sale_id='+(isPg?'$1':'?')+' ORDER BY id',[sale.id]);const pay=sale.payment||'';out.push({source:'pickup',id:sale.id,reference:'Venda de fichas '+String(sale.sale_number).padStart(3,'0'),customer:sale.customer||'',type_label:'Central de fichas',date:sale.created_at,date_label:dateLabel(sale.created_at),total:Number(sale.total)||0,subtotal:Number(sale.total)||0,delivery_fee:0,payment_label:methodLabel(pay),payments:pay?[{payment:pay,amount:Number(sale.total)||0,customer:'',payment_label:methodLabel(pay)}]:[],status_label:'Paga',items:items.map(it=>({name:it.product_name,product_name:it.product_name,qty:it.qty,unit_price:it.unit_price,total:it.total,sale_label:it.sale_label||''}))});}
+  out.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||Number(b.id)-Number(a.id));res.json(out);
+ }catch(e){console.error('Erro ao listar vendas do relatório:',e);res.status(500).json({error:'Não foi possível consultar as vendas do período.'});}
+});
+
+// Webhook de status da WhatsApp Cloud API: confirma entregue/lido/falha (não só aceito pela API).
+
 app.get('/garcom',(req,res)=>res.sendFile(path.join(__dirname,'public','garcom.html')));
 app.use(express.static(path.join(__dirname,'public')));
 app.get('/*splat',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
