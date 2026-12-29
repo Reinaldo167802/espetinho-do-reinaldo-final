@@ -1377,7 +1377,8 @@ app.get('/api/admin/reports/performance',auth,async(req,res)=>{
  try{
   const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
-  const dateKey=v=>{if(!v)return '';if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(v);const m=String(v).match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:''};
+  const reportInstant=v=>{if(!v)return null;if(v instanceof Date)return Number.isNaN(v.getTime())?null:v;const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return null;const normalized=/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw.replace(' ','T')+'Z':raw;const d=new Date(normalized);return Number.isNaN(d.getTime())?null:d;};
+    const dateKey=v=>{if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;const d=reportInstant(v);return d?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):''};
   const normalize=v=>{const n=String(v||'outros').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');if(['debit','cartaodedebito','cartaoemdebito'].includes(n))return 'debito';if(['credit','cartaodecredito','cartaoemcredito'].includes(n))return 'credito';if(['cash','dinheiro'].includes(n))return 'dinheiro';return n||'outros';};
   const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to};
   const commands=await q("SELECT * FROM commands WHERE status='fechada'");
@@ -1440,9 +1441,10 @@ app.get('/api/admin/reports/sales',auth,async(req,res)=>{
  try{
   const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
-  const dateKey=v=>{if(!v)return '';if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(v);const m=String(v).match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:'';};
+  const reportInstant=v=>{if(!v)return null;if(v instanceof Date)return Number.isNaN(v.getTime())?null:v;const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return null;const normalized=/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw.replace(' ','T')+'Z':raw;const d=new Date(normalized);return Number.isNaN(d.getTime())?null:d;};
+    const dateKey=v=>{if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;const d=reportInstant(v);return d?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):''};
   const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to;};
-  const dateLabel=v=>{if(!v)return '';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});};
+  const dateLabel=v=>{if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;const d=reportInstant(v);return d?d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):String(v);};
   const methodLabel=v=>({pix:'Pix',dinheiro:'Dinheiro',debito:'Cartão de débito',credito:'Cartão de crédito',fiado:'Fiado',pendente:'Pendente',outros:'Outros'})[String(v||'').toLowerCase()]||String(v||'Não informado');
   const out=[];
   const commands=await q("SELECT * FROM commands WHERE status='fechada'");
