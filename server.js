@@ -41,6 +41,7 @@ function initSqlite(){
  CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,cnpj TEXT UNIQUE NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS purchase_invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,access_key TEXT UNIQUE NOT NULL,invoice_number TEXT DEFAULT '',series TEXT DEFAULT '',supplier_name TEXT DEFAULT '',supplier_cnpj TEXT DEFAULT '',issue_date TEXT DEFAULT '',total REAL NOT NULL DEFAULT 0,xml_content TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty REAL DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price REAL DEFAULT 0,line_total REAL DEFAULT 0,stock_qty REAL DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty REAL DEFAULT 0,secondary_unit TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+ CREATE TABLE IF NOT EXISTS payables(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,installment_number TEXT NOT NULL,due_date TEXT NOT NULL,amount REAL NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(invoice_id,installment_number));
  CREATE TABLE IF NOT EXISTS inventory_movements(id INTEGER PRIMARY KEY AUTOINCREMENT,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity REAL NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity REAL DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total REAL DEFAULT 0,description TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS supplier_product_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,supplier_cnpj TEXT NOT NULL,supplier_code TEXT NOT NULL,product_id INTEGER NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(supplier_cnpj,supplier_code));
@@ -92,6 +93,7 @@ async function initPg(){
  await db.query("ALTER TABLE command_payments ADD COLUMN IF NOT EXISTS customer TEXT DEFAULT ''");
  await db.query("ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS xml_content TEXT DEFAULT ''");
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty NUMERIC(12,4) DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price NUMERIC(12,4) DEFAULT 0,line_total NUMERIC(12,2) DEFAULT 0,stock_qty NUMERIC(12,4) DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+ await db.query("CREATE TABLE IF NOT EXISTS payables(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,installment_number TEXT NOT NULL,due_date DATE NOT NULL,amount NUMERIC(12,2) NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(invoice_id,installment_number))");
  await db.query("CREATE TABLE IF NOT EXISTS inventory_movements(id SERIAL PRIMARY KEY,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity NUMERIC(12,4) NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total NUMERIC(12,2) DEFAULT 0,description TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL)");
  await db.query("CREATE TABLE IF NOT EXISTS supplier_product_codes(id SERIAL PRIMARY KEY,supplier_cnpj TEXT NOT NULL,supplier_code TEXT NOT NULL,product_id INTEGER NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(supplier_cnpj,supplier_code))");
@@ -361,6 +363,35 @@ app.get('/api/products',async(req,res)=>{try{const rows=await q('SELECT * FROM p
 app.get('/api/admin/suppliers',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM suppliers ORDER BY name'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar fornecedores.'})}});
 app.post('/api/admin/suppliers',auth,async(req,res)=>{try{const name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let row;if(isPg){const r=await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name RETURNING *',[name,cnpj]);row=r.rows[0]}else{await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[name,cnpj]);row=await one('SELECT * FROM suppliers WHERE cnpj=?',[cnpj])}res.json({ok:true,supplier:row,message:'Fornecedor cadastrado/atualizado.'})}catch(e){console.error(e);res.status(500).json({error:'Não foi possível cadastrar o fornecedor.'})}});
 app.put('/api/admin/suppliers/:id',auth,async(req,res)=>{try{const id=Number(req.params.id),name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Fornecedor inválido.'});if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let result;if(isPg){result=await db.query('UPDATE suppliers SET name=$1,cnpj=$2 WHERE id=$3 RETURNING *',[name,cnpj,id]);if(!result.rows[0])return res.status(404).json({error:'Fornecedor não encontrado.'});res.json({ok:true,supplier:result.rows[0],message:'Fornecedor atualizado com sucesso.'});}else{const existing=await one('SELECT id FROM suppliers WHERE id=?',[id]);if(!existing)return res.status(404).json({error:'Fornecedor não encontrado.'});await run('UPDATE suppliers SET name=?,cnpj=? WHERE id=?',[name,cnpj,id]);res.json({ok:true,supplier:await one('SELECT * FROM suppliers WHERE id=?',[id]),message:'Fornecedor atualizado com sucesso.'});}}catch(e){if(String(e.message||'').toLowerCase().includes('unique')||String(e.message||'').toLowerCase().includes('duplicate'))return res.status(409).json({error:'Já existe outro fornecedor cadastrado com esse CNPJ.'});console.error(e);res.status(500).json({error:'Não foi possível atualizar o fornecedor.'})}});
+app.get('/api/admin/payables',auth,async(req,res)=>{try{
+ const rows=await q("SELECT p.id,p.invoice_id,p.installment_number,p.due_date,p.amount,p.status,i.supplier_name,i.invoice_number FROM payables p LEFT JOIN purchase_invoices i ON i.id=p.invoice_id ORDER BY p.due_date,p.id");
+ res.json(rows);
+}catch(e){console.error('Contas a pagar:',e);res.status(500).json({error:'Não foi possível carregar a agenda de contas a pagar.'})}});
+app.post('/api/admin/payables/:id/paid',auth,async(req,res)=>{try{
+ const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Parcela inválida.'});
+ const row=await one('SELECT id FROM payables WHERE id='+(isPg?'$1':'?'),[id]);
+ if(!row)return res.status(404).json({error:'Parcela não encontrada.'});
+ await run("UPDATE payables SET status='paid' WHERE id="+(isPg?'$1':'?'),[id]);
+ res.json({ok:true,message:'Parcela marcada como paga. Nenhuma movimentação foi lançada no caixa.'});
+}catch(e){console.error('Baixa de conta a pagar:',e);res.status(500).json({error:'Não foi possível marcar a parcela como paga.'})}});
+app.post('/api/admin/payables/recover',auth,async(req,res)=>{try{
+ const b=req.body||{},key=String(b.access_key||'').trim(),installments=Array.isArray(b.installments)?b.installments:[];
+ if(!/^\d{44}$/.test(key))return res.status(400).json({error:'Chave de acesso da NF-e inválida.'});
+ if(!installments.length)return res.status(400).json({error:'O XML não contém parcelas válidas.'});
+ const invoice=await one('SELECT id FROM purchase_invoices WHERE access_key='+(isPg?'$1':'?'),[key]);
+ if(!invoice)return res.status(404).json({error:'A NF-e ainda não está no histórico. Receba a nota primeiro e depois recupere os boletos.'});
+ let saved=0;
+ for(let i=0;i<installments.length;i++){
+  const x=installments[i],number=String(x.installment_number||String(i+1).padStart(3,'0')).trim(),due=String(x.due_date||'').slice(0,10),amount=Number(x.amount);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(amount)||amount<=0)continue;
+  if(isPg)await db.query("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(invoice_id,installment_number) DO UPDATE SET due_date=EXCLUDED.due_date,amount=EXCLUDED.amount",[invoice.id,number,due,amount]);
+  else await run("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES(?,?,?,?,'pending') ON CONFLICT(invoice_id,installment_number) DO UPDATE SET due_date=excluded.due_date,amount=excluded.amount",[invoice.id,number,due,amount]);
+  saved++;
+ }
+ if(!saved)return res.status(400).json({error:'Nenhuma parcela válida foi encontrada no XML.'});
+ res.json({ok:true,message:saved+' parcela(s) recuperada(s) para a agenda de Contas a Pagar.'});
+}catch(e){console.error('Recuperação de boletos:',e);res.status(500).json({error:'Não foi possível recuperar os boletos.'})}});
+
 app.get('/api/admin/purchases',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM purchase_invoices ORDER BY id DESC LIMIT 100'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as notas de compra.'})}});
 app.get('/api/admin/purchases/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Nota inválida.'});
@@ -434,6 +465,19 @@ app.post('/api/admin/purchases/receive',auth,async(req,res)=>{try{
  let invoiceId;const inv={access_key:key,invoice_number:String(b.invoice_number||''),series:String(b.series||''),supplier_name:String(b.supplier_name||''),supplier_cnpj:String(b.supplier_cnpj||''),issue_date:String(b.issue_date||''),total:Number(b.total||0),xml_content:String(b.xml_content||'')};
  const supplierCnpj=String(inv.supplier_cnpj||'').replace(/\D/g,'');if(inv.supplier_name&&supplierCnpj.length===14){if(isPg)await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name',[inv.supplier_name,supplierCnpj]);else await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[inv.supplier_name,supplierCnpj]);}for(const l of lines){const code=String(l.code||'').trim();if(supplierCnpj.length===14&&code){const mapped=await one('SELECT product_id FROM supplier_product_codes WHERE supplier_cnpj='+(isPg?'$1':'?')+' AND supplier_code='+(isPg?'$2':'?'),[supplierCnpj,code]);if(mapped&&Number(mapped.product_id)!==Number(l.product_id))return res.status(409).json({error:'O código '+code+' deste fornecedor já está vinculado a outro produto. Nenhuma entrada foi registrada; confira o vínculo.'});}}
  if(isPg){const r=await db.query('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.rows[0].id;}else{const r=await run('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES(?,?,?,?,?,?,?,?)',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.lastID;}
+ // Contas a Pagar: cria as parcelas diretamente das duplicatas do XML original.
+ // Não gera movimentação no Caixa e não altera estoque além do fluxo normal da NF-e.
+ const dupMatches=String(inv.xml_content||'').match(/<dup\b[^>]*>[\s\S]*?<\/dup>/gi)||[];
+ for(let i=0;i<dupMatches.length;i++){
+  const block=dupMatches[i];
+  const tagValue=tag=>{const m=block.match(new RegExp('<'+tag+'\\b[^>]*>([\\s\\S]*?)<\\/'+tag+'>','i'));return m?String(m[1]).replace(/<[^>]*>/g,'').trim():'';};
+  const number=tagValue('nDup')||String(i+1).padStart(3,'0');
+  const due=tagValue('dVenc').slice(0,10);
+  const amount=Number(tagValue('vDup').replace(',','.'));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(amount)||amount<=0)continue;
+  if(isPg)await db.query("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(invoice_id,installment_number) DO NOTHING",[invoiceId,number,due,amount]);
+  else await run("INSERT OR IGNORE INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES(?,?,?,?,'pending')",[invoiceId,number,due,amount]);
+ }
  for(const l of lines){const pid=Number(l.product_id),sec=Number(l.secondary_qty||0),cost=Number(l.line_total||0),secUnit=String(l.secondary_unit||'');const prod=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[pid]);if(!prod)throw new Error('Produto vinculado não encontrado (ID '+pid+').');const cigaretteMaco=isCigaretteProduct(prod)&&isMacoPackage(l.package_unit||l.purchase_unit);const packageQty=Number(l.package_qty??l.purchase_qty??0);const sq=cigaretteMaco?packageQty*20:Number(l.stock_qty);const unit=String(cigaretteMaco?(prod.unit||'un'):(l.stock_unit||prod.unit||'un'));if(!Number.isFinite(sq)||sq<=0)throw new Error('Quantidade de entrada inválida para '+prod.name+'.');
  if(isPg){await db.query(`UPDATE products SET stock=COALESCE(stock,0)+$1,unit=$2,stock_secondary=COALESCE(stock_secondary,0)+$3,stock_secondary_unit=CASE WHEN $4 <> '' THEN $4 ELSE stock_secondary_unit END,cost_price=$5 WHERE id=$6`,[sq,unit,sec,secUnit,cost/sq,pid]);await db.query('INSERT INTO purchase_invoice_lines(invoice_id,product_id,product_name,code,purchase_qty,purchase_unit,purchase_unit_price,line_total,stock_qty,stock_unit,secondary_qty,secondary_unit) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[invoiceId,pid,String(l.product_name||prod.name),String(l.code||''),Number(l.purchase_qty||0),String(l.purchase_unit||''),Number(l.purchase_unit_price||0),cost,sq,unit,sec,secUnit]);await db.query('INSERT INTO inventory_movements(product_id,invoice_id,quantity,unit,secondary_quantity,secondary_unit,cost_total,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[pid,invoiceId,sq,unit,sec,secUnit,cost,'Entrada NF-e '+inv.invoice_number+' — '+inv.supplier_name]);}
  else{await run(`UPDATE products SET stock=COALESCE(stock,0)+?,unit=?,stock_secondary=COALESCE(stock_secondary,0)+?,stock_secondary_unit=CASE WHEN ? <> '' THEN ? ELSE stock_secondary_unit END,cost_price=? WHERE id=?`,[sq,unit,sec,secUnit,secUnit,cost/sq,pid]);await run('INSERT INTO purchase_invoice_lines(invoice_id,product_id,product_name,code,purchase_qty,purchase_unit,purchase_unit_price,line_total,stock_qty,stock_unit,secondary_qty,secondary_unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[invoiceId,pid,String(l.product_name||prod.name),String(l.code||''),Number(l.purchase_qty||0),String(l.purchase_unit||''),Number(l.purchase_unit_price||0),cost,sq,unit,sec,secUnit]);await run('INSERT INTO inventory_movements(product_id,invoice_id,quantity,unit,secondary_quantity,secondary_unit,cost_total,description) VALUES(?,?,?,?,?,?,?,?)',[pid,invoiceId,sq,unit,sec,secUnit,cost,'Entrada NF-e '+inv.invoice_number+' — '+inv.supplier_name]);}
@@ -1369,98 +1413,6 @@ app.put('/api/admin/commands/:id/pay',auth,async(req,res)=>{
   const updated=await one('SELECT * FROM commands WHERE id='+(isPg?'$1':'?'),[id]);res.json({ok:true,command:updated});
  }catch(e){console.error('Erro ao registrar pagamento da comanda:',e);res.status(500).json({error:'Não foi possível registrar o pagamento.'})}
 });
-
-
-
-// RESTAURAÇÃO CIRÚRGICA DOS RELATÓRIOS — rotas recuperadas da versão de 22/12/2026.
-app.get('/api/admin/reports/performance',auth,async(req,res)=>{
- try{
-  const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
-  const reportInstant=v=>{if(!v)return null;if(v instanceof Date)return Number.isNaN(v.getTime())?null:v;const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return null;const normalized=/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw.replace(' ','T')+'Z':raw;const d=new Date(normalized);return Number.isNaN(d.getTime())?null:d;};
-    const dateKey=v=>{if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;const d=reportInstant(v);return d?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):''};
-  const normalize=v=>{const n=String(v||'outros').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]/g,'');if(['debit','cartaodedebito','cartaoemdebito'].includes(n))return 'debito';if(['credit','cartaodecredito','cartaoemcredito'].includes(n))return 'credito';if(['cash','dinheiro'].includes(n))return 'dinheiro';return n||'outros';};
-  const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to};
-  const commands=await q("SELECT * FROM commands WHERE status='fechada'");
-  const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
-  const pickupSales=await q("SELECT * FROM pickup_sales WHERE status='paid'");
-  const products=await q('SELECT id,name,category,cost_price FROM products');
-  const productById=new Map(products.map(p=>[String(p.id),p]));
-  const allCommandItems=await q('SELECT * FROM command_items');
-  const allCommandPayments=await q('SELECT * FROM command_payments');
-  const allOrderItems=await q('SELECT * FROM order_items');
-  const allPickupItems=await q('SELECT * FROM pickup_sale_items');
-  const fiadoRows=await q('SELECT * FROM fiado_payments');
-  const cashRows=await q("SELECT * FROM cash WHERE type='entrada'");
-  const itemsByCommand=new Map(),paymentsByCommand=new Map(),itemsByOrder=new Map(),itemsByPickup=new Map();
-  for(const x of allCommandItems){if(!itemsByCommand.has(String(x.command_id)))itemsByCommand.set(String(x.command_id),[]);itemsByCommand.get(String(x.command_id)).push(x)}
-  for(const x of allCommandPayments){if(!paymentsByCommand.has(String(x.command_id)))paymentsByCommand.set(String(x.command_id),[]);paymentsByCommand.get(String(x.command_id)).push(x)}
-  for(const x of allOrderItems){if(!itemsByOrder.has(String(x.order_id)))itemsByOrder.set(String(x.order_id),[]);itemsByOrder.get(String(x.order_id)).push(x)}
-  for(const x of allPickupItems){if(!itemsByPickup.has(String(x.sale_id)))itemsByPickup.set(String(x.sale_id),[]);itemsByPickup.get(String(x.sale_id)).push({product_id:x.product_id,name:x.product_name,qty:x.qty,unit_price:x.unit_price,total:x.total,sale_label:x.sale_label||''});}
-  const cashByOrder=new Map();for(const x of cashRows){if(x.order_id!=null)cashByOrder.set(String(x.order_id),x)}
-  const methods={dinheiro:0,pix:0,debito:0,credito:0,fiado:0,outros:0};
-  const fiadoPaidByCommand=new Map();for(const row of fiadoRows){fiadoPaidByCommand.set(String(row.command_id),(fiadoPaidByCommand.get(String(row.command_id))||0)+(Number(row.amount)||0));}
-  const productMap=new Map();let salesRevenue=0,received=0,outstanding=0,grossProfit=0,itemsWithoutCost=0,commandCount=0,orderCount=0,pickupCount=0;
-  const weekdayNames=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
-  const weekdayMap=new Map(weekdayNames.map(day=>[day,{day,revenue:0,count:0}]));
-  const addProducts=(rows)=>{for(const it of rows){const qty=Number(it.qty)||0,rev=Number(it.total)||qty*(Number(it.unit_price)||0);const p=productById.get(String(it.product_id));const saleLabel=String(it.sale_label||'').trim();const baseKey=String(it.product_id||it.name||'produto');/* Cada apresentação de venda precisa ser uma linha própria no relatório. */const key=baseKey+'::'+saleLabel.toLocaleLowerCase('pt-BR');const displayName=(p?.name||it.product_name||it.name||'Produto')+(saleLabel?' — '+saleLabel:'');const row=productMap.get(key)||{name:displayName,category:p?.category||'Outros',quantity:0,revenue:0};row.quantity+=qty;row.revenue+=rev;productMap.set(key,row);if(p&&Number(p.cost_price)>0)grossProfit+=rev-qty*Number(p.cost_price);else{itemsWithoutCost+=1;}}};
-  const addWeekday=(date,amount)=>{const k=dateKey(date);if(!k)return;const [y,m,d]=k.split('-').map(Number);const idx=new Date(y,m-1,d).getDay();const row=weekdayMap.get(weekdayNames[idx]);row.revenue+=amount;row.count+=1;};
-  for(const c of commands){
-   const date=c.closed_at||c.created_at,saleInRange=inRange(date),total=Number(c.total)||0;
-   const pays=paymentsByCommand.get(String(c.id))||[];
-   if(saleInRange){commandCount++;salesRevenue+=total;addWeekday(date,total);addProducts(itemsByCommand.get(String(c.id))||[]);}
-   if(pays.length){let fiadoOriginal=0;for(const pay of pays){const amount=Number(pay.amount)||0;let method=normalize(pay.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';if(method==='fiado'){fiadoOriginal+=amount;if(saleInRange)methods.fiado+=amount;}else if(inRange(pay.created_at||date)){methods[method]+=amount;received+=amount;}}
-    if(saleInRange)outstanding+=Math.max(0,fiadoOriginal-(fiadoPaidByCommand.get(String(c.id))||0));
-   }else{
-    const method=normalize(c.payment);
-    if(saleInRange&&method==='pendente')outstanding+=total;
-    else if(saleInRange&&method==='fiado'){methods.fiado+=total;outstanding+=Math.max(0,total-(fiadoPaidByCommand.get(String(c.id))||0));}
-    else if(method&&method!=='pendente'){
-     const commandLabel='Comanda '+String(c.number);const cash=cashRows.find(x=>{const label=String(x.description||'');return label===commandLabel||label.startsWith(commandLabel+' -');});
-     if(inRange(cash?.created_at||date)){const amount=cash?Number(cash.value)||total:total;const key=Object.prototype.hasOwnProperty.call(methods,method)?method:'outros';methods[key]+=amount;received+=amount;}
-    }
-   }
-  }
-  for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashByOrder.get(String(o.id));const date=cash?.created_at||o.created_at;if(!inRange(date))continue;orderCount++;const total=Number(o.total)||0;salesRevenue+=total;received+=total;addWeekday(date,total);let method=normalize(cash?.payment||o.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByOrder.get(String(o.id))||[]);}
-  for(const sale of pickupSales){if(!inRange(sale.created_at))continue;pickupCount++;const total=Number(sale.total)||0;salesRevenue+=total;received+=total;addWeekday(sale.created_at,total);let method=normalize(sale.payment);if(!Object.prototype.hasOwnProperty.call(methods,method))method='outros';methods[method]+=total;addProducts(itemsByPickup.get(String(sale.id))||[]);}
-  let fiadoReceived=0;for(const row of fiadoRows){if(inRange(row.created_at)){const amount=Number(row.amount)||0;fiadoReceived+=amount;received+=amount;let method=normalize(row.payment);if(!Object.prototype.hasOwnProperty.call(methods,method)||method==='fiado')method='outros';methods[method]+=amount;}}
-  const allProducts=[...productMap.values()].sort((a,b)=>b.quantity-a.quantity);
-  const categoryMap=new Map();
-  for(const p of allProducts){const category=String(p.category||'Outros');const row=categoryMap.get(category)||{category,products:0,quantity:0,revenue:0};row.products++;row.quantity+=Number(p.quantity)||0;row.revenue+=Number(p.revenue)||0;categoryMap.set(category,row);}
-  const categories=[...categoryMap.values()].sort((a,b)=>b.revenue-a.revenue);
-  const topQuantity=allProducts.slice(0,10);
-  const topRevenue=[...allProducts].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
-  const saleCount=commandCount+orderCount+pickupCount;
-  res.json({from,to,salesRevenue,received,outstanding,grossProfit,itemsWithoutCost,commandCount,orderCount,pickupCount,saleCount,averageTicket:saleCount?salesRevenue/saleCount:0,payments:methods,fiadoReceived,topQuantity,topRevenue,allProducts,categories,weekdays:[...weekdayMap.values()]});
- }catch(e){console.error('Erro no relatório de desempenho:',e);res.status(500).json({error:'Erro ao calcular o relatório de desempenho.'});}
-});
-
-
-
-app.get('/api/admin/reports/sales',auth,async(req,res)=>{
- try{
-  const from=String(req.query.from||'').slice(0,10),to=String(req.query.to||'').slice(0,10);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({error:'Informe um período válido.'});
-  const reportInstant=v=>{if(!v)return null;if(v instanceof Date)return Number.isNaN(v.getTime())?null:v;const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return null;const normalized=/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw.replace(' ','T')+'Z':raw;const d=new Date(normalized);return Number.isNaN(d.getTime())?null:d;};
-    const dateKey=v=>{if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;const d=reportInstant(v);return d?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):''};
-  const inRange=v=>{const k=dateKey(v);return k>=from&&k<=to;};
-  const dateLabel=v=>{if(!v)return '';const raw=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;const d=reportInstant(v);return d?d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):String(v);};
-  const methodLabel=v=>({pix:'Pix',dinheiro:'Dinheiro',debito:'Cartão de débito',credito:'Cartão de crédito',fiado:'Fiado',pendente:'Pendente',outros:'Outros'})[String(v||'').toLowerCase()]||String(v||'Não informado');
-  const out=[];
-  const commands=await q("SELECT * FROM commands WHERE status='fechada'");
-  const cmdPays=await q('SELECT * FROM command_payments');
-  const fiado=await q('SELECT * FROM fiado_payments');
-  for(const c of commands){const date=c.closed_at||c.created_at;if(!inRange(date))continue;const items=await q('SELECT * FROM command_items WHERE command_id='+(isPg?'$1':'?')+' ORDER BY id',[c.id]);let pays=cmdPays.filter(x=>String(x.command_id)===String(c.id)).map(x=>({payment:x.payment,amount:Number(x.amount)||0,customer:x.customer||'',payment_label:methodLabel(x.payment)}));const legacy=String(c.payment||'').toLowerCase();if(!pays.length&&legacy&&legacy!=='pendente')pays=[{payment:legacy,amount:Number(c.total)||0,customer:'',payment_label:methodLabel(legacy)}];for(const f of fiado.filter(x=>String(x.command_id)===String(c.id)))pays.push({payment:f.payment,amount:Number(f.amount)||0,customer:f.customer||'',payment_label:methodLabel(f.payment)+' (recebimento de fiado)'});const subtotal=items.reduce((n,it)=>n+(Number(it.total)||0),0);out.push({source:'command',id:c.id,reference:'Comanda '+c.number,customer:c.customer||'',type_label:'Comanda',date,date_label:dateLabel(date),total:Number(c.total)||0,subtotal:Math.max(0,subtotal),delivery_fee:Math.max(0,Number(c.delivery_fee)||0),payment_label:pays.map(x=>x.payment_label).filter(Boolean).join(', ')||methodLabel(c.payment),payments:pays,status_label:legacy==='pendente'?'Fechada — aguardando pagamento':'Fechada',items:items.map(it=>({...it,name:it.name||'Produto'}))});}
-  const orders=await q('SELECT * FROM orders WHERE payment_confirmed='+(isPg?'TRUE':'1'));
-  const cashRows=await q("SELECT * FROM cash WHERE type='entrada'");
-  for(const o of orders){if(String(o.status||'').toLowerCase()==='cancelado')continue;const cash=cashRows.find(x=>String(x.order_id)===String(o.id))||cashRows.find(x=>String(x.description||'')==='Pedido #'+o.id);const date=cash?.created_at||o.created_at;if(!inRange(date))continue;const items=await q('SELECT * FROM order_items WHERE order_id='+(isPg?'$1':'?')+' ORDER BY id',[o.id]);const subtotal=items.reduce((n,it)=>n+(Number(it.total)||0),0);const fee=Math.max(0,(Number(o.total)||0)-subtotal);const pay= cash?.payment||o.payment||'';out.push({source:'order',id:o.id,reference:'Pedido #'+o.id,customer:o.customer_name||'',type_label:o.type==='entrega'?'Pedido — entrega':'Pedido online/balcão',date,date_label:dateLabel(date),total:Number(o.total)||0,subtotal,delivery_fee:fee,payment_label:methodLabel(pay),payments:pay?[{payment:pay,amount:Number(o.total)||0,customer:'',payment_label:methodLabel(pay)}]:[],status_label:'Pagamento confirmado',notes:o.notes||'',items:items.map(it=>({...it}))});}
-  const pickups=await q("SELECT * FROM pickup_sales WHERE status='paid'");
-  for(const sale of pickups){if(!inRange(sale.created_at))continue;const items=await q('SELECT * FROM pickup_sale_items WHERE sale_id='+(isPg?'$1':'?')+' ORDER BY id',[sale.id]);const pay=sale.payment||'';out.push({source:'pickup',id:sale.id,reference:'Venda de fichas '+String(sale.sale_number).padStart(3,'0'),customer:sale.customer||'',type_label:'Central de fichas',date:sale.created_at,date_label:dateLabel(sale.created_at),total:Number(sale.total)||0,subtotal:Number(sale.total)||0,delivery_fee:0,payment_label:methodLabel(pay),payments:pay?[{payment:pay,amount:Number(sale.total)||0,customer:'',payment_label:methodLabel(pay)}]:[],status_label:'Paga',items:items.map(it=>({name:it.product_name,product_name:it.product_name,qty:it.qty,unit_price:it.unit_price,total:it.total,sale_label:it.sale_label||''}))});}
-  out.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||Number(b.id)-Number(a.id));res.json(out);
- }catch(e){console.error('Erro ao listar vendas do relatório:',e);res.status(500).json({error:'Não foi possível consultar as vendas do período.'});}
-});
-
-// Webhook de status da WhatsApp Cloud API: confirma entregue/lido/falha (não só aceito pela API).
 
 app.get('/garcom',(req,res)=>res.sendFile(path.join(__dirname,'public','garcom.html')));
 app.use(express.static(path.join(__dirname,'public')));
