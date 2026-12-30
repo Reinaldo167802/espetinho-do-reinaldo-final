@@ -41,7 +41,6 @@ function initSqlite(){
  CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,cnpj TEXT UNIQUE NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS purchase_invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,access_key TEXT UNIQUE NOT NULL,invoice_number TEXT DEFAULT '',series TEXT DEFAULT '',supplier_name TEXT DEFAULT '',supplier_cnpj TEXT DEFAULT '',issue_date TEXT DEFAULT '',total REAL NOT NULL DEFAULT 0,xml_content TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty REAL DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price REAL DEFAULT 0,line_total REAL DEFAULT 0,stock_qty REAL DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty REAL DEFAULT 0,secondary_unit TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
- CREATE TABLE IF NOT EXISTS payables(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,installment_number TEXT NOT NULL,due_date TEXT NOT NULL,amount REAL NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(invoice_id,installment_number));
  CREATE TABLE IF NOT EXISTS inventory_movements(id INTEGER PRIMARY KEY AUTOINCREMENT,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity REAL NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity REAL DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total REAL DEFAULT 0,description TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS supplier_product_codes(id INTEGER PRIMARY KEY AUTOINCREMENT,supplier_cnpj TEXT NOT NULL,supplier_code TEXT NOT NULL,product_id INTEGER NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(supplier_cnpj,supplier_code));
@@ -93,7 +92,6 @@ async function initPg(){
  await db.query("ALTER TABLE command_payments ADD COLUMN IF NOT EXISTS customer TEXT DEFAULT ''");
  await db.query("ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS xml_content TEXT DEFAULT ''");
  await db.query("CREATE TABLE IF NOT EXISTS purchase_invoice_lines(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,product_id INTEGER,product_name TEXT NOT NULL,code TEXT DEFAULT '',purchase_qty NUMERIC(12,4) DEFAULT 0,purchase_unit TEXT DEFAULT '',purchase_unit_price NUMERIC(12,4) DEFAULT 0,line_total NUMERIC(12,2) DEFAULT 0,stock_qty NUMERIC(12,4) DEFAULT 0,stock_unit TEXT DEFAULT 'un',secondary_qty NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
- await db.query("CREATE TABLE IF NOT EXISTS payables(id SERIAL PRIMARY KEY,invoice_id INTEGER NOT NULL,installment_number TEXT NOT NULL,due_date DATE NOT NULL,amount NUMERIC(12,2) NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(invoice_id,installment_number))");
  await db.query("CREATE TABLE IF NOT EXISTS inventory_movements(id SERIAL PRIMARY KEY,product_id INTEGER NOT NULL,invoice_id INTEGER,quantity NUMERIC(12,4) NOT NULL,unit TEXT DEFAULT 'un',secondary_quantity NUMERIC(12,4) DEFAULT 0,secondary_unit TEXT DEFAULT '',cost_total NUMERIC(12,2) DEFAULT 0,description TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
  await db.query("CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL)");
  await db.query("CREATE TABLE IF NOT EXISTS supplier_product_codes(id SERIAL PRIMARY KEY,supplier_cnpj TEXT NOT NULL,supplier_code TEXT NOT NULL,product_id INTEGER NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(supplier_cnpj,supplier_code))");
@@ -363,35 +361,6 @@ app.get('/api/products',async(req,res)=>{try{const rows=await q('SELECT * FROM p
 app.get('/api/admin/suppliers',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM suppliers ORDER BY name'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar fornecedores.'})}});
 app.post('/api/admin/suppliers',auth,async(req,res)=>{try{const name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let row;if(isPg){const r=await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name RETURNING *',[name,cnpj]);row=r.rows[0]}else{await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[name,cnpj]);row=await one('SELECT * FROM suppliers WHERE cnpj=?',[cnpj])}res.json({ok:true,supplier:row,message:'Fornecedor cadastrado/atualizado.'})}catch(e){console.error(e);res.status(500).json({error:'Não foi possível cadastrar o fornecedor.'})}});
 app.put('/api/admin/suppliers/:id',auth,async(req,res)=>{try{const id=Number(req.params.id),name=String(req.body.name||'').trim(),cnpj=String(req.body.cnpj||'').replace(/\D/g,'');if(!Number.isInteger(id)||id<1)return res.status(400).json({error:'Fornecedor inválido.'});if(!name||cnpj.length!==14)return res.status(400).json({error:'Informe a razão social e um CNPJ válido com 14 dígitos.'});let result;if(isPg){result=await db.query('UPDATE suppliers SET name=$1,cnpj=$2 WHERE id=$3 RETURNING *',[name,cnpj,id]);if(!result.rows[0])return res.status(404).json({error:'Fornecedor não encontrado.'});res.json({ok:true,supplier:result.rows[0],message:'Fornecedor atualizado com sucesso.'});}else{const existing=await one('SELECT id FROM suppliers WHERE id=?',[id]);if(!existing)return res.status(404).json({error:'Fornecedor não encontrado.'});await run('UPDATE suppliers SET name=?,cnpj=? WHERE id=?',[name,cnpj,id]);res.json({ok:true,supplier:await one('SELECT * FROM suppliers WHERE id=?',[id]),message:'Fornecedor atualizado com sucesso.'});}}catch(e){if(String(e.message||'').toLowerCase().includes('unique')||String(e.message||'').toLowerCase().includes('duplicate'))return res.status(409).json({error:'Já existe outro fornecedor cadastrado com esse CNPJ.'});console.error(e);res.status(500).json({error:'Não foi possível atualizar o fornecedor.'})}});
-app.get('/api/admin/payables',auth,async(req,res)=>{try{
- const rows=await q("SELECT p.id,p.invoice_id,p.installment_number,p.due_date,p.amount,p.status,i.supplier_name,i.invoice_number FROM payables p LEFT JOIN purchase_invoices i ON i.id=p.invoice_id ORDER BY p.due_date,p.id");
- res.json(rows);
-}catch(e){console.error('Contas a pagar:',e);res.status(500).json({error:'Não foi possível carregar a agenda de contas a pagar.'})}});
-app.post('/api/admin/payables/:id/paid',auth,async(req,res)=>{try{
- const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Parcela inválida.'});
- const row=await one('SELECT id FROM payables WHERE id='+(isPg?'$1':'?'),[id]);
- if(!row)return res.status(404).json({error:'Parcela não encontrada.'});
- await run("UPDATE payables SET status='paid' WHERE id="+(isPg?'$1':'?'),[id]);
- res.json({ok:true,message:'Parcela marcada como paga. Nenhuma movimentação foi lançada no caixa.'});
-}catch(e){console.error('Baixa de conta a pagar:',e);res.status(500).json({error:'Não foi possível marcar a parcela como paga.'})}});
-app.post('/api/admin/payables/recover',auth,async(req,res)=>{try{
- const b=req.body||{},key=String(b.access_key||'').trim(),installments=Array.isArray(b.installments)?b.installments:[];
- if(!/^\d{44}$/.test(key))return res.status(400).json({error:'Chave de acesso da NF-e inválida.'});
- if(!installments.length)return res.status(400).json({error:'O XML não contém parcelas válidas.'});
- const invoice=await one('SELECT id FROM purchase_invoices WHERE access_key='+(isPg?'$1':'?'),[key]);
- if(!invoice)return res.status(404).json({error:'A NF-e ainda não está no histórico. Receba a nota primeiro e depois recupere os boletos.'});
- let saved=0;
- for(let i=0;i<installments.length;i++){
-  const x=installments[i],number=String(x.installment_number||String(i+1).padStart(3,'0')).trim(),due=String(x.due_date||'').slice(0,10),amount=Number(x.amount);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(amount)||amount<=0)continue;
-  if(isPg)await db.query("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(invoice_id,installment_number) DO UPDATE SET due_date=EXCLUDED.due_date,amount=EXCLUDED.amount",[invoice.id,number,due,amount]);
-  else await run("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES(?,?,?,?,'pending') ON CONFLICT(invoice_id,installment_number) DO UPDATE SET due_date=excluded.due_date,amount=excluded.amount",[invoice.id,number,due,amount]);
-  saved++;
- }
- if(!saved)return res.status(400).json({error:'Nenhuma parcela válida foi encontrada no XML.'});
- res.json({ok:true,message:saved+' parcela(s) recuperada(s) para a agenda de Contas a Pagar.'});
-}catch(e){console.error('Recuperação de boletos:',e);res.status(500).json({error:'Não foi possível recuperar os boletos.'})}});
-
 app.get('/api/admin/purchases',auth,async(req,res)=>{try{res.json(await q('SELECT * FROM purchase_invoices ORDER BY id DESC LIMIT 100'))}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as notas de compra.'})}});
 app.get('/api/admin/purchases/:id',auth,async(req,res)=>{try{
  const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Nota inválida.'});
@@ -465,19 +434,6 @@ app.post('/api/admin/purchases/receive',auth,async(req,res)=>{try{
  let invoiceId;const inv={access_key:key,invoice_number:String(b.invoice_number||''),series:String(b.series||''),supplier_name:String(b.supplier_name||''),supplier_cnpj:String(b.supplier_cnpj||''),issue_date:String(b.issue_date||''),total:Number(b.total||0),xml_content:String(b.xml_content||'')};
  const supplierCnpj=String(inv.supplier_cnpj||'').replace(/\D/g,'');if(inv.supplier_name&&supplierCnpj.length===14){if(isPg)await db.query('INSERT INTO suppliers(name,cnpj) VALUES($1,$2) ON CONFLICT(cnpj) DO UPDATE SET name=EXCLUDED.name',[inv.supplier_name,supplierCnpj]);else await run('INSERT INTO suppliers(name,cnpj) VALUES(?,?) ON CONFLICT(cnpj) DO UPDATE SET name=excluded.name',[inv.supplier_name,supplierCnpj]);}for(const l of lines){const code=String(l.code||'').trim();if(supplierCnpj.length===14&&code){const mapped=await one('SELECT product_id FROM supplier_product_codes WHERE supplier_cnpj='+(isPg?'$1':'?')+' AND supplier_code='+(isPg?'$2':'?'),[supplierCnpj,code]);if(mapped&&Number(mapped.product_id)!==Number(l.product_id))return res.status(409).json({error:'O código '+code+' deste fornecedor já está vinculado a outro produto. Nenhuma entrada foi registrada; confira o vínculo.'});}}
  if(isPg){const r=await db.query('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.rows[0].id;}else{const r=await run('INSERT INTO purchase_invoices(access_key,invoice_number,series,supplier_name,supplier_cnpj,issue_date,total,xml_content) VALUES(?,?,?,?,?,?,?,?)',[inv.access_key,inv.invoice_number,inv.series,inv.supplier_name,inv.supplier_cnpj,inv.issue_date,inv.total,inv.xml_content]);invoiceId=r.lastID;}
- // Contas a Pagar: cria as parcelas diretamente das duplicatas do XML original.
- // Não gera movimentação no Caixa e não altera estoque além do fluxo normal da NF-e.
- const dupMatches=String(inv.xml_content||'').match(/<dup\b[^>]*>[\s\S]*?<\/dup>/gi)||[];
- for(let i=0;i<dupMatches.length;i++){
-  const block=dupMatches[i];
-  const tagValue=tag=>{const m=block.match(new RegExp('<'+tag+'\\b[^>]*>([\\s\\S]*?)<\\/'+tag+'>','i'));return m?String(m[1]).replace(/<[^>]*>/g,'').trim():'';};
-  const number=tagValue('nDup')||String(i+1).padStart(3,'0');
-  const due=tagValue('dVenc').slice(0,10);
-  const amount=Number(tagValue('vDup').replace(',','.'));
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(amount)||amount<=0)continue;
-  if(isPg)await db.query("INSERT INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(invoice_id,installment_number) DO NOTHING",[invoiceId,number,due,amount]);
-  else await run("INSERT OR IGNORE INTO payables(invoice_id,installment_number,due_date,amount,status) VALUES(?,?,?,?,'pending')",[invoiceId,number,due,amount]);
- }
  for(const l of lines){const pid=Number(l.product_id),sec=Number(l.secondary_qty||0),cost=Number(l.line_total||0),secUnit=String(l.secondary_unit||'');const prod=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[pid]);if(!prod)throw new Error('Produto vinculado não encontrado (ID '+pid+').');const cigaretteMaco=isCigaretteProduct(prod)&&isMacoPackage(l.package_unit||l.purchase_unit);const packageQty=Number(l.package_qty??l.purchase_qty??0);const sq=cigaretteMaco?packageQty*20:Number(l.stock_qty);const unit=String(cigaretteMaco?(prod.unit||'un'):(l.stock_unit||prod.unit||'un'));if(!Number.isFinite(sq)||sq<=0)throw new Error('Quantidade de entrada inválida para '+prod.name+'.');
  if(isPg){await db.query(`UPDATE products SET stock=COALESCE(stock,0)+$1,unit=$2,stock_secondary=COALESCE(stock_secondary,0)+$3,stock_secondary_unit=CASE WHEN $4 <> '' THEN $4 ELSE stock_secondary_unit END,cost_price=$5 WHERE id=$6`,[sq,unit,sec,secUnit,cost/sq,pid]);await db.query('INSERT INTO purchase_invoice_lines(invoice_id,product_id,product_name,code,purchase_qty,purchase_unit,purchase_unit_price,line_total,stock_qty,stock_unit,secondary_qty,secondary_unit) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[invoiceId,pid,String(l.product_name||prod.name),String(l.code||''),Number(l.purchase_qty||0),String(l.purchase_unit||''),Number(l.purchase_unit_price||0),cost,sq,unit,sec,secUnit]);await db.query('INSERT INTO inventory_movements(product_id,invoice_id,quantity,unit,secondary_quantity,secondary_unit,cost_total,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[pid,invoiceId,sq,unit,sec,secUnit,cost,'Entrada NF-e '+inv.invoice_number+' — '+inv.supplier_name]);}
  else{await run(`UPDATE products SET stock=COALESCE(stock,0)+?,unit=?,stock_secondary=COALESCE(stock_secondary,0)+?,stock_secondary_unit=CASE WHEN ? <> '' THEN ? ELSE stock_secondary_unit END,cost_price=? WHERE id=?`,[sq,unit,sec,secUnit,secUnit,cost/sq,pid]);await run('INSERT INTO purchase_invoice_lines(invoice_id,product_id,product_name,code,purchase_qty,purchase_unit,purchase_unit_price,line_total,stock_qty,stock_unit,secondary_qty,secondary_unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[invoiceId,pid,String(l.product_name||prod.name),String(l.code||''),Number(l.purchase_qty||0),String(l.purchase_unit||''),Number(l.purchase_unit_price||0),cost,sq,unit,sec,secUnit]);await run('INSERT INTO inventory_movements(product_id,invoice_id,quantity,unit,secondary_quantity,secondary_unit,cost_total,description) VALUES(?,?,?,?,?,?,?,?)',[pid,invoiceId,sq,unit,sec,secUnit,cost,'Entrada NF-e '+inv.invoice_number+' — '+inv.supplier_name]);}
@@ -1113,6 +1069,39 @@ app.post('/api/admin/pickup-sales',auth,async(req,res)=>{let saleId=null;try{
  for(const t of tickets)await enqueuePrint('pickup-ticket-'+t.id,'receipt',{title:'FICHA DE RETIRADA',sale_number:String(saleNumber).padStart(3,'0'),customer:customer||'NÃO IDENTIFICADO',product:t.line.name,ticket_no:t.n,ticket_total:t.line.qty,payment:'PAGAMENTO CONFIRMADO',copy_label:'ORIGINAL',notes:'VENDA Nº '+String(saleNumber).padStart(3,'0')+' | FICHA '+t.n+' DE '+t.line.qty+' | CLIENTE: '+(customer||'NÃO IDENTIFICADO'),instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',items:[{name:t.line.name,qty:1,unit_price:t.line.sale.price,total:t.line.sale.price}],subtotal:t.line.sale.price,total:t.line.sale.price,payment_method:payment,created_at:new Date().toISOString()});
  res.json({ok:true,sale_id:saleId,sale_number:saleNumber,total,tickets:tickets.length});
  }catch(e){console.error('Venda por ficha:',e);res.status(500).json({error:'Falha ao concluir venda por ficha: '+e.message,sale_id:saleId})}});
+// Impressão antecipada de fichas: cria somente trabalhos na fila da impressora.
+// Não cria venda/ficha no banco, não movimenta Caixa e não baixa estoque.
+app.post('/api/admin/pickup-print-only',auth,async(req,res)=>{try{
+ const raw=Array.isArray(req.body?.items)?req.body.items:[];
+ if(!raw.length)return res.status(400).json({error:'Adicione pelo menos um produto.'});
+ const lines=[];
+ for(const item of raw){
+  const id=Number(item.product_id),qty=Number(item.qty);
+  if(!Number.isInteger(id)||id<=0||!Number.isInteger(qty)||qty<1||qty>300)return res.status(400).json({error:'Produto ou quantidade inválida.'});
+  const p=await one('SELECT * FROM products WHERE id='+(isPg?'$1':'?'),[id]);
+  if(!p||!(p.active===true||p.active===1)||String(p.product_type||'venda')==='insumo')return res.status(400).json({error:'Produto indisponível para impressão.'});
+  const sale=resolveSale(p,item.sale_option_key,qty);
+  lines.push({p,qty,sale,name:p.name+(sale.label?' — '+sale.label:'')});
+ }
+ let printed=0,failed=0,sequence=0;const batch='pickup-advance-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
+ for(const line of lines){
+  for(let n=1;n<=line.qty;n++){
+   const jobKey=batch+'-'+(sequence++);
+   const ok=await enqueuePrint(jobKey,'receipt',{
+    title:'FICHA DE RETIRADA',sale_number:'ANTECIPADA',customer:'NÃO IDENTIFICADO',product:line.name,
+    ticket_no:n,ticket_total:line.qty,payment:'SEM LANÇAMENTO',copy_label:'ANTECIPADA',
+    notes:'FICHA IMPRESSA ANTECIPADAMENTE | '+line.name+' | FICHA '+n+' DE '+line.qty,
+    instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',
+    items:[{name:line.name,qty:1,unit_price:line.sale.price,total:line.sale.price}],
+    subtotal:line.sale.price,total:line.sale.price,payment_method:'antecipada',created_at:new Date().toISOString()
+   });
+   if(ok)printed++;else failed++;
+  }
+ }
+ if(failed)return res.status(500).json({error:'Algumas fichas não puderam entrar na fila de impressão.',printed,failed});
+ res.json({ok:true,printed,message:printed+' ficha(s) enviada(s) para impressão. Nenhuma venda foi registrada, nenhum valor foi lançado no Caixa e nenhum estoque foi baixado.'});
+ }catch(e){console.error('Impressão antecipada de fichas:',e);res.status(500).json({error:'Não foi possível preparar a impressão antecipada: '+e.message});}});
+
 app.post('/api/admin/pickup-sales/:id/reprint',auth,async(req,res)=>{try{const sale=await one('SELECT * FROM pickup_sales WHERE id='+(isPg?'$1':'?'),[Number(req.params.id)]);if(!sale)return res.status(404).json({error:'Venda não encontrada.'});const rows=await q('SELECT * FROM pickup_tickets WHERE sale_id='+(isPg?'$1':'?')+' ORDER BY id',[sale.id]);for(const t of rows)await enqueuePrint('pickup-reprint-'+t.id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),'receipt',{title:'FICHA DE RETIRADA',sale_number:String(sale.sale_number).padStart(3,'0'),customer:sale.customer||'NÃO IDENTIFICADO',product:t.product_name,ticket_no:t.ticket_no,ticket_total:t.ticket_total,payment:'PAGAMENTO CONFIRMADO',copy_label:'2ª VIA',notes:'VENDA Nº '+String(sale.sale_number).padStart(3,'0')+' | FICHA '+t.ticket_no+' DE '+t.ticket_total+' | CLIENTE: '+(sale.customer||'NÃO IDENTIFICADO'),instructions:'Apresente esta ficha no balcão. Válida para retirada de 1 unidade.',items:[{name:t.product_name,qty:1,unit_price:1,total:1}],subtotal:1,total:1,payment_method:sale.payment});res.json({ok:true,printed:rows.length});}catch(e){res.status(500).json({error:'Não foi possível solicitar a segunda via.'})}});
 app.get('/api/garcom/pickup-tickets',waiterAuth,async(req,res)=>{try{const term=String(req.query.search||'').trim().slice(0,80),where=term?' WHERE CAST(s.sale_number AS TEXT) LIKE '+(isPg?'$1':'?')+' OR s.customer LIKE '+(isPg?'$2':'?')+' OR CAST(t.id AS TEXT) LIKE '+(isPg?'$3':'?'):'';const args=term?['%'+term+'%','%'+term+'%','%'+term+'%']:[];res.json(await q('SELECT t.*,s.sale_number,s.customer,s.payment,s.total AS sale_total FROM pickup_tickets t JOIN pickup_sales s ON s.id=t.sale_id'+where+' ORDER BY CASE WHEN t.status=\'pending\' THEN 0 ELSE 1 END,s.id DESC,t.id',args));}catch(e){console.error(e);res.status(500).json({error:'Não foi possível carregar as fichas.'})}});
 app.post('/api/garcom/pickup-tickets/:id/redeem',waiterAuth,async(req,res)=>{try{const id=Number(req.params.id);if(!Number.isInteger(id)||id<=0)return res.status(400).json({error:'Ficha inválida.'});const r=await run("UPDATE pickup_tickets SET status='redeemed',redeemed_by="+(isPg?'$1':'?')+",redeemed_at=CURRENT_TIMESTAMP WHERE id="+(isPg?'$2':'?')+" AND status='pending'",[req.waiter.name,id]);if(!r.changes)return res.status(409).json({error:'Esta ficha já foi retirada ou não existe.'});res.json({ok:true,message:'Retirada confirmada.'});}catch(e){res.status(500).json({error:'Não foi possível confirmar a retirada.'})}});
