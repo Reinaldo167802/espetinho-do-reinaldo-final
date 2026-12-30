@@ -15,7 +15,7 @@ const toNumber=v=>{
 const $=id=>document.getElementById(id);
 const api=async(url,opt={})=>{opt.headers={...(opt.headers||{}),'x-admin-password':pass,'Content-Type':'application/json'};const r=await fetch(url,opt);const raw=await r.text();let d;try{d=JSON.parse(raw)}catch(_){throw Error('O servidor respondeu uma página HTML em vez de JSON. Confira a implantação do sistema.')}if(!r.ok)throw Error(d.error||d.message||'Erro');return d};
 function login(){const pw=$('pw');pass=pw.value.trim();if(!pass){alert('Digite a senha administrativa.');return}api('/api/admin/orders').then(()=>{$('login').style.display='none';$('app').style.display='block';loadAll()}).catch(err=>alert('Erro ao entrar: '+err.message));}
-function tab(id){['orders','products','purchases','suppliers','cash','reports','commands','customers','fiado','pickupSales','payables','settings'].forEach(x=>{if($(x))$(x).style.display=x===id?'block':'none'});if(id==='orders')loadOrders();if(id==='products'&&xmlReturnLine===null)loadProducts();if(id==='purchases'){loadPurchaseHistory();}if(id==='suppliers')loadSuppliers();if(id==='cash')cashToday();if(id==='reports')loadReports();if(id==='commands')loadCommands();if(id==='customers')loadCustomers();if(id==='fiado')loadFiado();if(id==='pickupSales')pickupInit();if(id==='payables')loadPayables();if(id==='settings'){installTestCleanupPanel();loadSettings().catch(()=>{});loadSandwichCapacity();}}
+function tab(id){['orders','products','purchases','suppliers','cash','reports','commands','customers','fiado','pickupSales','settings'].forEach(x=>{if($(x))$(x).style.display=x===id?'block':'none'});if(id==='orders')loadOrders();if(id==='products'&&xmlReturnLine===null)loadProducts();if(id==='purchases'){loadPurchaseHistory();}if(id==='suppliers')loadSuppliers();if(id==='cash')cashToday();if(id==='reports')loadReports();if(id==='commands')loadCommands();if(id==='customers')loadCustomers();if(id==='fiado')loadFiado();if(id==='pickupSales')pickupInit();if(id==='settings'){installTestCleanupPanel();loadSettings().catch(()=>{});loadSandwichCapacity();}}
 async function loadAll(){loadOrders();loadCustomerOptions()}
 function installCompactOrderStyles(){
   if(document.getElementById('compact-order-card-styles')) return;
@@ -1059,50 +1059,6 @@ async function receivePurchaseXml(){
   try{const d=await api('/api/admin/purchases/receive',{method:'POST',body:JSON.stringify(payload)});alert(d.message||'Entrada registrada.');purchaseDraft=null;$('purchaseLines').innerHTML='';$('purchaseInvoiceInfo').textContent='Nota recebida com sucesso.';$('receivePurchaseBtn').disabled=true;await loadPurchaseHistory();await loadProducts();}
   catch(e){alert(e.message);}
 }
-async function recoverPayablesFromXml(input){
- const file=input?.files?.[0];if(!file)return;
- const status=$('recoverPayablesStatus');if(status)status.textContent='Lendo XML e conferindo a nota...';
- try{
-  const raw=await file.text();const doc=new DOMParser().parseFromString(raw,'text/xml');
-  if(doc.querySelector('parsererror'))throw Error('O arquivo selecionado não é um XML válido.');
-  const inf=doc.getElementsByTagName('infNFe')[0];if(!inf)throw Error('Não encontrei uma NF-e neste arquivo.');
-  const accessKey=String(inf.getAttribute('Id')||'').replace(/^NFe/,'');
-  if(!/^\d{44}$/.test(accessKey))throw Error('Não encontrei a chave de acesso de 44 dígitos no XML.');
-  const cobr=Array.from(doc.getElementsByTagName('*')).find(x=>x.localName==='cobr');
-  const installments=cobr?Array.from(cobr.getElementsByTagName('*')).filter(x=>x.localName==='dup').map((dup,i)=>{
-   const get=t=>{const n=Array.from(dup.getElementsByTagName('*')).find(x=>x.localName===t);return String(n?.textContent||'').trim()};
-   return {installment_number:get('nDup')||String(i+1).padStart(3,'0'),due_date:get('dVenc'),amount:Number(get('vDup').replace(',','.'))||0};
-  }).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.due_date)&&Number.isFinite(x.amount)&&x.amount>0):[];
-  if(!installments.length)throw Error('Este XML não contém duplicatas com vencimento e valor válidos.');
-  const inv=doc.getElementsByTagName('ide')[0];
-  const result=await api('/api/admin/payables/recover',{method:'POST',body:JSON.stringify({access_key:accessKey,installments})});
-  if(status)status.textContent=result.message||'Recuperação concluída.';
-  alert(result.message||'Boletos recuperados.');
-  await loadPayables();
- }catch(e){if(status)status.textContent='Não foi possível recuperar: '+e.message;alert('Não foi possível recuperar os boletos: '+e.message);}
- finally{if(input)input.value='';}
-}
-
-let payablesLoaded=false;
-function payablesDate(v){if(!v)return '—';const d=new Date(String(v).slice(0,10)+'T12:00:00');return Number.isNaN(d.getTime())?String(v):d.toLocaleDateString('pt-BR');}
-async function loadPayables(){
-  const box=$('payablesList');if(!box)return;
-  try{const rows=await api('/api/admin/payables');payablesLoaded=true;
-    const todayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    const today=new Date(todayKey+'T12:00:00');
-    const pending=rows.filter(x=>x.status!=='paid');
-    const daysUntil=x=>Math.round((new Date(String(x.due_date).slice(0,10)+'T12:00:00')-today)/86400000);
-    const openTotal=pending.reduce((a,x)=>a+Number(x.amount||0),0);
-    const overdueRows=pending.filter(x=>daysUntil(x)<0);
-    const upcomingRows=pending.filter(x=>daysUntil(x)>=0&&daysUntil(x)<=7);
-    const overdueTotal=overdueRows.reduce((a,x)=>a+Number(x.amount||0),0);
-    const upcomingTotal=upcomingRows.reduce((a,x)=>a+Number(x.amount||0),0);
-    const statusLabel=x=>{if(x.status==='paid')return 'PAGO';const d=daysUntil(x);if(d<0)return 'VENCIDO';if(d===0)return 'VENCE HOJE';if(d<=3)return 'ATÉ 3 DIAS';if(d<=7)return 'ATÉ 7 DIAS';return 'EM ABERTO';};
-    box.innerHTML=`<div class="payables-summary"><div class="payables-card total"><span>TOTAL A PAGAR</span><strong>${money(openTotal)}</strong></div><div class="payables-card overdue"><span>TOTAL VENCIDO</span><strong>${money(overdueTotal)}</strong></div><div class="payables-card upcoming"><span>PRÓXIMOS 7 DIAS</span><strong>${money(upcomingTotal)}</strong></div></div>`+
-      (rows.length?`<div class="table"><table><thead><tr><th>Fornecedor / Nota</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ação</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.supplier_name||'Fornecedor')}<br><small>NF-e ${esc(x.invoice_number||'—')}</small></td><td>${esc(x.installment_number||'—')}</td><td>${payablesDate(x.due_date)}</td><td>${money(x.amount)}</td><td>${statusLabel(x)}</td><td>${x.status==='paid'?'—':`<button type="button" onclick="markPayablePaid(${Number(x.id)})">MARCAR PAGO</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p>Nenhuma parcela cadastrada. Importe uma NF-e que contenha duplicatas para começar.</p>');
-  }catch(e){box.innerHTML='<p>Não foi possível carregar a agenda: '+esc(e.message)+'</p>';}
-}
-async function markPayablePaid(id){if(!confirm('Confirma que esta parcela foi paga? Esta ação não lança saída no caixa.'))return;try{await api('/api/admin/payables/'+id+'/paid',{method:'POST',body:JSON.stringify({})});await loadPayables();}catch(e){alert(e.message);}}
 function danfeText(node,tag){const el=Array.from(node?.getElementsByTagName?.('*')||[]).find(x=>x.localName===tag);return el?String(el.textContent||'').trim():'';}
 function danfeMoney(v){return money(Number(v)||0);}
 function renderDanfeHtml(inv,lines){
@@ -1228,27 +1184,27 @@ async function runTestDataCleanup(){
 }
 
 
-let pickupProducts=[],pickupCart=[],pickupCategory='Todos';
-const pickupCategoryDefs=[['Todos','▦'],['Bebidas','🍺'],['Sorvetes','🍦'],['Açaí','🥣'],['Lanches','🍔'],['Porções','🍟'],['Salgados','🥟']];
-function pickupCategoryOf(p){const c=String(p.category||p.category_name||p.categoria||'').toLowerCase(),n=String(p.name||'').toLowerCase();if(/bebida|cerveja|refrigerante|suco|água|cachaça/.test(c+' '+n))return 'Bebidas';if(/sorvete|picolé/.test(c+' '+n))return 'Sorvetes';if(/açaí|acai/.test(c+' '+n))return 'Açaí';if(/lanche|sanduíche|hambúrguer/.test(c+' '+n))return 'Lanches';if(/porção|porcao|batata frita|contra filé|tilápia|frango passarinho/.test(c+' '+n))return 'Porções';if(/salgado|coxinha|kibe|esfirra|pastel/.test(c+' '+n))return 'Salgados';return 'Outros';}
-function pickupEmoji(cat){return ({Bebidas:'🍺',Sorvetes:'🍦','Açaí':'🥣',Lanches:'🍔',Porções:'🍟',Salgados:'🥟',Outros:'🛍️'})[cat]||'🛍️';}
-async function pickupInit(){try{pickupProducts=await api('/api/admin/products');pickupProducts=pickupProducts.filter(p=>(p.active===true||p.active===1)&&String(p.product_type||'venda')!=='insumo');pickupRenderCategories();pickupRenderCatalog();pickupRenderCart();await pickupLoadSales();$('pickupSearch')?.focus({preventScroll:true});}catch(e){$('pickupMessage').textContent=e.message;}}
-function pickupRenderCategories(){const box=$('pickupCategories');if(!box)return;const cats=[...pickupCategoryDefs,['Outros','🛍️']];box.innerHTML=cats.map(([name,icon])=>`<button type="button" class="pickup-category ${pickupCategory===name?'active':''}" onclick="pickupSetCategory('${name}')"><span>${icon}</span>${name}</button>`).join('');}
-function pickupSetCategory(name){pickupCategory=name;pickupRenderCategories();pickupRenderCatalog();}
-function pickupSaleVariants(p){let opts=[];try{opts=JSON.parse(p.sale_options||'[]')}catch(_){}return opts.length?opts.map(o=>({key:o.key,label:o.label||'Unidade',price:Number(o.price??p.price)})):[{key:'',label:'Unidade',price:Number(p.price||0)}];}
-function pickupRenderCatalog(){const box=$('pickupCatalog');if(!box)return;const term=String($('pickupSearch')?.value||'').trim().toLowerCase();const rows=[];pickupProducts.forEach(p=>{const cat=pickupCategoryOf(p);if(pickupCategory!=='Todos'&&cat!==pickupCategory)return;pickupSaleVariants(p).forEach(v=>{const label=`${p.name} ${v.label}`;if(!term||label.toLowerCase().includes(term))rows.push({p,v,cat,label});});});box.innerHTML=rows.length?rows.map((x,i)=>`<button type="button" class="pickup-product" onclick="pickupAddVariant(${Number(x.p.id)},decodeURIComponent('${encodeURIComponent(String(x.v.key))}'))" title="Adicionar ${esc(x.label)}"><span class="emoji">${pickupEmoji(x.cat)}</span><span class="name">${esc(x.p.name)}${x.v.label&&x.v.label!=='Unidade'?'<br>'+esc(x.v.label):''}</span><strong>${money(x.v.price)}</strong></button>`).join(''):'<p class="muted">Nenhum produto encontrado nesta categoria.</p>';}
-function pickupAddVariant(productId,key){const p=pickupProducts.find(x=>Number(x.id)===Number(productId));if(!p)return;const v=pickupSaleVariants(p).find(x=>String(x.key)===String(key))||pickupSaleVariants(p)[0];const id=`${p.id}::${String(v.key)}`;let line=pickupCart.find(x=>x.key===id);if(line){if(line.qty>=300){alert('Limite de 300 unidades por item.');return;}line.qty++;}else pickupCart.push({key:id,product_id:p.id,name:p.name,label:v.label,qty:1,price:v.price,sale_option_key:v.key});pickupRenderCart();}
-function pickupChangeQty(i,delta){const line=pickupCart[i];if(!line)return;line.qty=Math.max(0,Math.min(300,line.qty+delta));if(!line.qty)pickupCart.splice(i,1);pickupRenderCart();}
+let pickupProducts=[],pickupCart=[];
+async function pickupInit(){try{pickupProducts=await api('/api/admin/products');const sel=$('pickupProduct');sel.innerHTML=pickupProducts.filter(p=>p.active===true||p.active===1).map(p=>`<option value="${p.id}">${p.name}</option>`).join('');pickupUpdateOptions();pickupRenderCart();await pickupLoadSales();}catch(e){$('pickupMessage').textContent=e.message;}}
+function pickupUpdateOptions(){const p=pickupProducts.find(x=>String(x.id)===$('pickupProduct').value);let opts=[];try{opts=JSON.parse(p?.sale_options||'[]')}catch(_){}$('pickupOption').innerHTML=opts.length?opts.map(o=>`<option value="${o.key}">${o.label} — ${money(o.price)}</option>`).join(''):`<option value="">Unidade — ${money(p?.price||0)}</option>`;}
+function pickupAddItem(){const p=pickupProducts.find(x=>String(x.id)===$('pickupProduct').value),qty=Number($('pickupQty').value);if(!p||!Number.isInteger(qty)||qty<1||qty>300){alert('Selecione um produto e uma quantidade válida.');return;}let opts=[];try{opts=JSON.parse(p.sale_options||'[]')}catch(_){}const key=$('pickupOption').value,o=opts.find(x=>String(x.key)===String(key)),price=Number(o?.price??p.price),label=o?.label||'Unidade';pickupCart.push({product_id:p.id,name:p.name,label,qty,price,sale_option_key:key});pickupRenderCart();}
+function pickupRenderCart(){const box=$('pickupCart');if(!pickupCart.length){box.innerHTML='<p class="muted">Nenhum produto adicionado.</p>';$('pickupTotal').textContent='Total: '+money(0);return;}box.innerHTML='<table><thead><tr><th>Produto</th><th>Qtd.</th><th>Unitário</th><th>Total</th><th></th></tr></thead><tbody>'+pickupCart.map((x,i)=>`<tr><td>${x.name} ${x.label}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${money(x.price*x.qty)}</td><td><button onclick="pickupRemoveItem(${i})">Remover</button></td></tr>`).join('')+'</tbody></table>';$('pickupTotal').textContent='Total: '+money(pickupCart.reduce((n,x)=>n+x.qty*x.price,0));}
 function pickupRemoveItem(i){pickupCart.splice(i,1);pickupRenderCart();}
-function pickupClearCart(){if(!pickupCart.length)return;pickupCart=[];pickupRenderCart();}
-function pickupSetPayment(value){$('pickupPayment').value=value;document.querySelectorAll('#pickupSales [data-payment]').forEach(b=>b.classList.toggle('selected',b.dataset.payment===value));}
-function pickupRenderCart(){const box=$('pickupCart'),total=pickupCart.reduce((n,x)=>n+x.qty*x.price,0),units=pickupCart.reduce((n,x)=>n+x.qty,0);if(!pickupCart.length){box.innerHTML='<p class="muted">Nenhum produto adicionado.</p>';}else{box.innerHTML='<table><thead><tr><th>Item</th><th>Qtd.</th><th>Total</th><th></th></tr></thead><tbody>'+pickupCart.map((x,i)=>`<tr><td><b>${esc(x.name)}</b><br><small>${esc(x.label)}</small></td><td><div class="pickup-qty"><button type="button" onclick="pickupChangeQty(${i},-1)" aria-label="Diminuir">−</button><b>${x.qty}</b><button type="button" onclick="pickupChangeQty(${i},1)" aria-label="Aumentar">+</button></div></td><td><b>${money(x.price*x.qty)}</b></td><td><button type="button" class="pickup-remove" onclick="pickupRemoveItem(${i})" aria-label="Remover">×</button></td></tr>`).join('')+'</tbody></table>';}$('pickupTotal').textContent=money(total);$('pickupItemCount').textContent=`${pickupCart.length} itens · ${units} unidades`;const finish=$('pickupFinishButton');if(finish)finish.disabled=!pickupCart.length;}
-async function pickupFinishSale(){const button=$('pickupFinishButton');if(button?.disabled||!pickupCart.length)return;const msg=$('pickupMessage');button.disabled=true;msg.textContent='Registrando venda e gerando fichas...';try{const r=await api('/api/admin/pickup-sales',{method:'POST',body:JSON.stringify({customer:$('pickupCustomer').value,payment:$('pickupPayment').value,items:pickupCart.map(({product_id,qty,sale_option_key})=>({product_id,qty,sale_option_key}))})});msg.textContent=`Venda nº ${String(r.sale_number).padStart(3,'0')} confirmada · ${r.queued??r.tickets} ficha(s) na fila de impressão · Total: ${money(r.total)}.${r.print_failed?` Atenção: ${r.print_failed} ficha(s) não entraram na fila; use 2ª via no histórico.`:' Aguarde a impressora concluir.'}`;pickupCart=[];$('pickupCustomer').value='';pickupRenderCart();await pickupLoadSales();}catch(e){msg.textContent='Não foi possível concluir: '+e.message;}finally{button.disabled=!pickupCart.length;}}
-async function pickupLoadSales(){const rows=await api('/api/admin/pickup-sales');$('pickupSalesHistory').innerHTML=rows.length?'<table><thead><tr><th>Venda</th><th>Cliente</th><th>Total</th><th>Pagamento</th><th>Fichas</th><th></th></tr></thead><tbody>'+rows.map(x=>{const total=(x.tickets||[]).reduce((n,t)=>n+Number(t.qty),0),done=(x.tickets||[]).filter(t=>t.status==='redeemed').reduce((n,t)=>n+Number(t.qty),0);return `<tr><td>${String(x.sale_number).padStart(3,'0')}</td><td>${esc(x.customer||'Não identificado')}</td><td>${money(x.total)}</td><td>${esc(x.payment)}</td><td>${done}/${total} retiradas</td><td><button onclick="pickupReprint(${x.id})">2ª via</button></td></tr>`}).join('')+'</tbody></table>':'<p class="muted">Nenhuma venda por ficha registrada.</p>';}
+async function pickupPrintOnly(){
+ if(!pickupCart.length){alert('Adicione os produtos e as quantidades das fichas que deseja imprimir.');return;}
+ const total=pickupCart.reduce((n,x)=>n+Number(x.qty||0),0);
+ if(!confirm('Imprimir '+total+' ficha(s) antecipadamente? Esta ação NÃO registra venda, NÃO lança valores no Caixa e NÃO baixa estoque.'))return;
+ const button=document.querySelector('#pickupSales button[onclick="pickupPrintOnly()"]'),msg=$('pickupMessage');
+ if(button)button.disabled=true;msg.textContent='Enviando fichas para impressão...';
+ try{const r=await api('/api/admin/pickup-print-only',{method:'POST',body:JSON.stringify({items:pickupCart})});msg.textContent=r.message||('Fichas enviadas para impressão: '+r.printed+'. Nenhuma venda, caixa ou estoque foi movimentado.');}
+ catch(e){msg.textContent='Não foi possível imprimir as fichas: '+e.message;}
+ finally{if(button)button.disabled=false;}
+}
+async function pickupFinishSale(){const button=document.querySelector('#pickupSales button.ok');if(button?.disabled)return;if(!pickupCart.length){alert('Adicione produtos à venda.');return;}if(!confirm('Confirmar pagamento e gerar uma ficha individual para cada unidade?'))return;const msg=$('pickupMessage');if(button)button.disabled=true;msg.textContent='Registrando venda...';try{const r=await api('/api/admin/pickup-sales',{method:'POST',body:JSON.stringify({customer:$('pickupCustomer').value,payment:$('pickupPayment').value,items:pickupCart})});msg.textContent=`Venda nº ${String(r.sale_number).padStart(3,'0')} confirmada. ${r.queued??r.tickets} ficha(s) colocada(s) na fila de impressão${r.print_failed?`. ATENÇÃO: ${r.print_failed} ficha(s) não entraram na fila; use 2ª via no histórico`:'. Aguarde a impressora concluir'}. Total: ${money(r.total)}.`;pickupCart=[];$('pickupCustomer').value='';pickupRenderCart();await pickupLoadSales();}catch(e){msg.textContent='Erro: '+e.message;}finally{if(button)button.disabled=false;}}
+async function pickupLoadSales(){const rows=await api('/api/admin/pickup-sales');$('pickupSalesHistory').innerHTML=rows.length?'<table><thead><tr><th>Venda</th><th>Cliente</th><th>Total</th><th>Pagamento</th><th>Fichas</th><th></th></tr></thead><tbody>'+rows.map(x=>{const total=x.tickets.reduce((n,t)=>n+Number(t.qty),0),done=x.tickets.filter(t=>t.status==='redeemed').reduce((n,t)=>n+Number(t.qty),0);return `<tr><td>${String(x.sale_number).padStart(3,'0')}</td><td>${x.customer||'Não identificado'}</td><td>${money(x.total)}</td><td>${x.payment}</td><td>${done}/${total} retiradas</td><td><button onclick="pickupReprint(${x.id})">2ª via</button></td></tr>`}).join('')+'</tbody></table>':'<p class="muted">Nenhuma venda por ficha registrada.</p>';}
 async function pickupCleanTestSales(){const status=$('pickupCleanStatus');if(!confirm('Confirma apagar SOMENTE as vendas de teste 001, 002 e 003? O sistema tentará recompor o estoque usando os registros rastreados.'))return;const phrase=prompt('Digite exatamente: LIMPAR SOMENTE FICHAS 001 002 003');if(phrase!=='LIMPAR SOMENTE FICHAS 001 002 003'){alert('Confirmação não reconhecida. Nada foi alterado.');return;}status.textContent='Executando limpeza seletiva...';try{const r=await api('/api/admin/pickup-sales/clean-test-001-003',{method:'POST',body:JSON.stringify({confirm:phrase})});status.textContent=r.message;alert(r.message);await pickupLoadSales();}catch(e){status.textContent='Limpeza não concluída: '+e.message;alert('A limpeza não foi confirmada: '+e.message);}}
 async function pickupReprint(id){if(!confirm('Enviar segunda via de todas as fichas desta venda para impressão?'))return;try{const r=await api('/api/admin/pickup-sales/'+id+'/reprint',{method:'POST'});alert('Segundas vias enviadas: '+r.printed);}catch(e){alert(e.message);}}
-$('pickupSearch')?.addEventListener('input',pickupRenderCatalog);
-
+$('pickupProduct')?.addEventListener('change',pickupUpdateOptions);
 
 // Tela Produtos: menu único de cadastro e alternância entre venda e insumos.
 function toggleProductCreateMenu(){
